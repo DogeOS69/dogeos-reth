@@ -6,19 +6,12 @@ use dogeos_hardforks::DogeosHardforks;
 use reth_chainspec::EthChainSpec;
 use revm::Database;
 
+use crate::system_contracts::L2_BASE_FEE_OVERHEAD_SLOT;
+
 /// Protocol-enforced maximum L2 base fee, and the formula's clamp from TsukiV2.
 pub use dogeos_protocol_types::MAX_L2_BASE_FEE;
 /// The formula's clamp before TsukiV2.
 pub use dogeos_protocol_types::PRE_TSUKI_V2_MAX_L2_BASE_FEE;
-
-/// L2 base-fee overhead slot in the system config contract.
-///
-/// Slot 101 follows from `L2SystemConfig`'s OpenZeppelin 4.9 upgradeable layout: the
-/// `Initializable` flags (slot 0) and a 50-slot gap, then `_owner` (slot 51) and a 49-slot gap,
-/// so `baseFeeOverhead` is the first slot after 0..=100. It must match the L2 storage layout
-/// pinned in scroll-contracts (`storage-layouts/L2SystemConfig.json`), which CI checks; a layout
-/// change there, such as a move to namespaced storage, must update this constant.
-const L2_BASE_FEE_OVERHEAD_SLOT: U256 = U256::from_limbs([101, 0, 0, 0]);
 
 /// Default overhead when the system config contract has not initialized the slot.
 pub const DEFAULT_BASE_FEE_OVERHEAD: U256 = U256::from_limbs([15_680_000, 0, 0, 0]);

@@ -106,8 +106,46 @@ impl DogeosHardforkInfo {
         ]
     }
 
-    /// Rejects a TsukiV2 timestamp that is missing, early, or set without Tsuki.
+    /// Rejects a TsukiV2 timestamp that is missing, early, or set without Tsuki, and a schedule
+    /// whose activation times decrease in fork order.
     fn validate(self) -> Result<Self, serde_json::Error> {
+        self.validate_tsuki_v2()?;
+        self.validate_order()
+    }
+
+    /// Rejects a schedule whose activation times decrease in fork order (Feynman, Galileo,
+    /// GalileoV2, Tsuki, TsukiV2). An absent timestamp means the fork never activates, so no later
+    /// fork may be set after it. Equal timestamps are allowed.
+    fn validate_order(self) -> Result<Self, serde_json::Error> {
+        let schedule = [
+            ("feynmanTime", self.feynman_time),
+            ("galileoTime", self.galileo_time),
+            ("galileoV2Time", self.galileo_v2_time),
+            ("tsukiTime", self.tsuki_time),
+            ("tsukiV2Time", self.tsuki_v2_time),
+        ];
+        for pair in schedule.windows(2) {
+            let [(earlier, earlier_time), (later, later_time)] = pair else {
+                unreachable!("windows(2) yields pairs");
+            };
+            match (earlier_time, later_time) {
+                (Some(earlier_time), Some(later_time)) if later_time < earlier_time => {
+                    return Err(serde_json::Error::custom(alloc::format!(
+                        "`{later}` must not be earlier than `{earlier}`"
+                    )));
+                }
+                (None, Some(_)) => {
+                    return Err(serde_json::Error::custom(alloc::format!(
+                        "`{later}` requires `{earlier}`"
+                    )));
+                }
+                _ => {}
+            }
+        }
+        Ok(self)
+    }
+
+    fn validate_tsuki_v2(self) -> Result<Self, serde_json::Error> {
         match (self.tsuki_time, self.tsuki_v2_time) {
             (Some(_), None) => Err(serde_json::Error::custom(
                 "`tsukiV2Time` is required when `tsukiTime` is set",
@@ -228,7 +266,13 @@ mod tests {
                 u64::MAX,
             ),
         ] {
-            let fields: OtherFields = serde_json::from_str(json).unwrap();
+            // Every earlier fork at genesis, so the schedule ascends.
+            let json = json.replacen(
+                '{',
+                r#"{"feynmanTime":0,"galileoTime":0,"galileoV2Time":0,"#,
+                1,
+            );
+            let fields: OtherFields = serde_json::from_str(&json).unwrap();
             assert_eq!(
                 DogeosHardforkInfo::try_from(&fields).unwrap().tsuki_v2_time,
                 Some(expected),
@@ -253,6 +297,103 @@ mod tests {
         ] {
             let fields: OtherFields = serde_json::from_str(json).unwrap();
             assert!(DogeosHardforkInfo::try_from(&fields).is_err(), "{json}");
+        }
+    }
+
+    #[test]
+    fn rejects_out_of_order_fork_timestamps() {
+        for json in [
+            r#"{"feynmanTime":10,"galileoTime":9}"#,
+            r#"{"feynmanTime":0,"galileoTime":20,"galileoV2Time":19}"#,
+            r#"{"feynmanTime":0,"galileoTime":0,"galileoV2Time":"0x1e","tsukiTime":29,"tsukiV2Time":29}"#,
+            // An absent fork never activates, so no later fork may be set.
+            r#"{"galileoTime":0}"#,
+            r#"{"feynmanTime":0,"galileoV2Time":0}"#,
+            r#"{"feynmanTime":0,"galileoTime":0,"tsukiTime":0,"tsukiV2Time":0}"#,
+        ] {
+            let fields: OtherFields = serde_json::from_str(json).unwrap();
+            assert!(DogeosHardforkInfo::try_from(&fields).is_err(), "{json}");
+        }
+        for json in [
+            r#"{}"#,
+            r#"{"feynmanTime":0}"#,
+            r#"{"feynmanTime":0,"galileoTime":0,"galileoV2Time":0,"tsukiTime":0,"tsukiV2Time":0}"#,
+            r#"{"feynmanTime":10,"galileoTime":20,"galileoV2Time":20,"tsukiTime":30,"tsukiV2Time":40}"#,
+        ] {
+            let fields: OtherFields = serde_json::from_str(json).unwrap();
+            assert!(DogeosHardforkInfo::try_from(&fields).is_ok(), "{json}");
+        }
+    }
+
+    /// The bundled genesis documents, by name.
+    fn bundled_geneses() -> [(&'static str, alloy_genesis::Genesis); 3] {
+        [
+            ("dogeos.json", include_str!("../res/genesis/dogeos.json")),
+            (
+                "chikyu_dogeos.json",
+                include_str!("../res/genesis/chikyu_dogeos.json"),
+            ),
+            ("dev.json", include_str!("../res/genesis/dev.json")),
+        ]
+        .map(|(name, document)| (name, serde_json::from_str(document).unwrap()))
+    }
+
+    #[test]
+    fn builtin_schedules_are_ascending() {
+        let mut schedules = vec![
+            ("mainnet", DogeosHardfork::mainnet()),
+            ("chikyu", DogeosHardfork::chikyu()),
+            ("dev", DogeosHardfork::dev()),
+        ];
+        for (name, genesis) in bundled_geneses() {
+            let info = DogeosHardforkInfo::try_from(&genesis.config.extra_fields).unwrap();
+            schedules.push((name, info.activation_schedule()));
+        }
+        for (name, schedule) in schedules {
+            assert_eq!(
+                schedule.map(|(fork, _)| fork),
+                [
+                    DogeosHardfork::Feynman,
+                    DogeosHardfork::Galileo,
+                    DogeosHardfork::GalileoV2,
+                    DogeosHardfork::Tsuki,
+                    DogeosHardfork::TsukiV2,
+                ],
+                "{name}"
+            );
+            // `Never` sorts after every timestamp.
+            let times = schedule.map(|(fork, condition)| match condition {
+                ForkCondition::Timestamp(time) => Some(time),
+                ForkCondition::Never => None,
+                other => panic!("{name}: {fork:?} is not timestamp-scheduled: {other:?}"),
+            });
+            for pair in times.windows(2) {
+                let ascending = match (pair[0], pair[1]) {
+                    (Some(earlier), Some(later)) => earlier <= later,
+                    (None, Some(_)) => false,
+                    (_, None) => true,
+                };
+                assert!(ascending, "{name}: {times:?}");
+            }
+        }
+    }
+
+    /// A CREATE onto a codeless account clears that account's storage. No such account may hold
+    /// storage in a bundled genesis, so that wipe cannot happen.
+    #[test]
+    fn no_codeless_account_has_storage() {
+        for (name, genesis) in bundled_geneses() {
+            for (address, account) in &genesis.alloc {
+                let has_code = account.code.as_ref().is_some_and(|code| !code.is_empty());
+                let has_storage = account
+                    .storage
+                    .as_ref()
+                    .is_some_and(|storage| storage.values().any(|value| !value.is_zero()));
+                assert!(
+                    has_code || !has_storage,
+                    "{name}: {address} has storage but no code"
+                );
+            }
         }
     }
 

@@ -22,7 +22,7 @@ use revm::{
     state::{AccountInfo, EvmState},
 };
 
-use crate::L2_MESSAGE_QUEUE_ADDRESS;
+use crate::system_contracts::L2_MESSAGE_QUEUE_ADDRESS;
 
 /// Code hash of the legacy Merkle-tree L2MessageQueue predeployed in the Chikyu genesis.
 const LEGACY_QUEUE_BYTECODE_HASH: B256 =

@@ -51,12 +51,14 @@ pub use l1::RethL1BlockInfo;
 mod spec;
 pub use spec::spec_id_at_timestamp_and_number;
 mod system_caller;
-mod transitions;
-mod witness_state;
-pub use witness_state::{
-    L2_MESSAGE_QUEUE_ADDRESS, LoadMessageQueueWitnessState, NEXT_MESSAGE_INDEX_SLOT,
+pub mod system_contracts;
+pub use system_contracts::{
+    L2_BASE_FEE_OVERHEAD_SLOT, L2_MESSAGE_QUEUE_ADDRESS, NEXT_MESSAGE_INDEX_SLOT,
     WITHDRAW_TRIE_ROOT_SLOT,
 };
+mod transitions;
+mod witness_state;
+pub use witness_state::LoadMessageQueueWitnessState;
 
 mod block;
 pub use block::{

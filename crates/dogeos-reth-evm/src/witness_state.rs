@@ -1,16 +1,11 @@
-use alloy_primitives::{Address, U256, address};
 use revm::{
     Database,
     database::{State, bal::EvmDatabaseError},
 };
 
-/// Canonical L2 message queue contract whose state must be included in execution witnesses.
-pub const L2_MESSAGE_QUEUE_ADDRESS: Address =
-    address!("0x5300000000000000000000000000000000000000");
-/// Storage slot containing the withdrawal trie root.
-pub const WITHDRAW_TRIE_ROOT_SLOT: U256 = U256::ZERO;
-/// Storage slot containing the next L1-message queue index.
-pub const NEXT_MESSAGE_INDEX_SLOT: U256 = U256::from_limbs([1, 0, 0, 0]);
+use crate::system_contracts::{
+    L2_MESSAGE_QUEUE_ADDRESS, NEXT_MESSAGE_INDEX_SLOT, WITHDRAW_TRIE_ROOT_SLOT,
+};
 
 /// Loads protocol state that is read outside normal transaction execution but belongs in a
 /// complete Scroll execution witness.
@@ -49,7 +44,7 @@ impl<DB: Database> LoadMessageQueueWitnessState<DB> for State<DB> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloy_primitives::B256;
+    use alloy_primitives::{Address, B256, U256};
     use revm::{bytecode::Bytecode, state::AccountInfo};
     use std::{collections::HashMap, convert::Infallible};
 
