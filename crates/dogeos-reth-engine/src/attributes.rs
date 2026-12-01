@@ -16,6 +16,10 @@ pub struct ScrollPayloadAttributes {
     pub no_tx_pool: bool,
     pub block_data_hint: BlockDataHint,
     pub gas_limit: Option<u64>,
+    /// Omit the executed-block cache entry for a finalized payload with no transactions.
+    /// The complete block is still returned to the Engine caller.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    pub skip_empty_block_preinsertion: bool,
 }
 
 /// Legacy pre-Euclid block fields retained in the Engine JSON and payload-ID contract.
@@ -121,6 +125,14 @@ pub fn payload_id_scroll(parent: &B256, attributes: &ScrollPayloadAttributes) ->
     }
 
     let mut output = hasher.finalize();
+    if attributes.skip_empty_block_preinsertion {
+        // Wrap the full legacy digest in a separate domain. A suffix on the legacy preimage
+        // could be absorbed by variable-length fields such as block_data_hint.extra_data.
+        let mut opt_in_hasher = sha2::Sha256::new();
+        opt_in_hasher.update(b"dogeos/payload-id/skip-empty-block-preinsertion/v1\0");
+        opt_in_hasher.update(output);
+        output = opt_in_hasher.finalize();
+    }
     // Reth 2 computes the ID directly from RPC attributes and no longer passes the Engine method
     // version into a builder-attributes constructor. DogeOS only supports Scroll Engine V1, so
     // retain the oracle's version-domain byte explicitly.
@@ -178,6 +190,47 @@ mod tests {
             payload_id_scroll(&fixture.parent_hash, &fixture.attributes),
             fixture.expected_payload_id
         );
+        assert!(!fixture.attributes.skip_empty_block_preinsertion);
+        let mut json = serde_json::to_value(&fixture.attributes).unwrap();
+        json["skipEmptyBlockPreinsertion"] = false.into();
+        let explicit_false: ScrollPayloadAttributes = serde_json::from_value(json).unwrap();
+        assert_eq!(
+            explicit_false.payload_id(&fixture.parent_hash),
+            fixture.expected_payload_id
+        );
+        let opted_in = ScrollPayloadAttributes {
+            skip_empty_block_preinsertion: true,
+            ..explicit_false
+        };
+        assert_ne!(
+            opted_in.payload_id(&fixture.parent_hash),
+            fixture.expected_payload_id
+        );
+    }
+
+    #[test]
+    fn skip_empty_block_preinsertion_wire_defaults_and_roundtrip() {
+        let base = ScrollPayloadAttributes::default();
+        let mut json = serde_json::to_value(&base).unwrap();
+        assert!(json.get("skipEmptyBlockPreinsertion").is_none());
+        assert_eq!(
+            serde_json::from_value::<ScrollPayloadAttributes>(json.clone()).unwrap(),
+            base
+        );
+        for enabled in [false, true] {
+            json["skipEmptyBlockPreinsertion"] = enabled.into();
+            let decoded: ScrollPayloadAttributes = serde_json::from_value(json.clone()).unwrap();
+            assert_eq!(decoded.skip_empty_block_preinsertion, enabled);
+            let encoded = serde_json::to_value(&decoded).unwrap();
+            assert_eq!(
+                encoded.get("skipEmptyBlockPreinsertion"),
+                enabled.then_some(&serde_json::Value::Bool(true))
+            );
+            assert_eq!(
+                serde_json::from_value::<ScrollPayloadAttributes>(encoded).unwrap(),
+                decoded
+            );
+        }
     }
 
     #[test]

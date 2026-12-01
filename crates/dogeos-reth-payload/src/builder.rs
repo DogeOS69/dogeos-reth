@@ -430,16 +430,23 @@ where
         );
     }
     let sealed_block = Arc::new(block.sealed_block().clone());
-    let executed = BuiltPayloadExecutedBlock {
-        recovered_block: Arc::new(block),
-        execution_output: Arc::new(BlockExecutionOutput {
-            result: execution_result,
-            state: db.take_bundle(),
-        }),
-        hashed_state: Either::Left(Arc::new(hashed_state)),
-        trie_updates: Either::Left(Arc::new(trie_updates)),
-    };
-    let payload = ScrollBuiltPayload::new(sealed_block, Some(executed), info.total_fees);
+    // Decide after finalization: supplied transactions may all have been skipped. Keep the full
+    // block, but avoid allocating the execution cache bundle when preinsertion is opted out.
+    let executed =
+        if attributes.skip_empty_block_preinsertion && block.body().transactions.is_empty() {
+            None
+        } else {
+            Some(BuiltPayloadExecutedBlock {
+                recovered_block: Arc::new(block),
+                execution_output: Arc::new(BlockExecutionOutput {
+                    result: execution_result,
+                    state: db.take_bundle(),
+                }),
+                hashed_state: Either::Left(Arc::new(hashed_state)),
+                trie_updates: Either::Left(Arc::new(trie_updates)),
+            })
+        };
+    let payload = ScrollBuiltPayload::new(sealed_block, executed, info.total_fees);
     if attributes.no_tx_pool {
         Ok(BuildOutcome::Freeze(payload))
     } else {
@@ -865,6 +872,21 @@ mod tests {
         forced: Vec<Bytes>,
         pool: Vec<Recovered<ScrollTransactionSigned>>,
     ) -> Result<SealedBlock<DogeosBlock>, PayloadBuilderError> {
+        let no_tx_pool = pool.is_empty();
+        Ok(
+            build_with_options(provider, forced, pool, false, no_tx_pool)?
+                .block()
+                .clone(),
+        )
+    }
+
+    fn build_with_options(
+        provider: Provider,
+        forced: Vec<Bytes>,
+        pool: Vec<Recovered<ScrollTransactionSigned>>,
+        skip_empty_block_preinsertion: bool,
+        no_tx_pool: bool,
+    ) -> Result<ScrollBuiltPayload, PayloadBuilderError> {
         let chain_spec = DOGEOS_DEV.clone();
         let parent = Arc::new(SealedHeader::seal_slow(chain_spec.genesis_header().clone()));
         let attributes = ScrollPayloadAttributes {
@@ -873,7 +895,8 @@ mod tests {
                 ..Default::default()
             },
             transactions: Some(forced),
-            no_tx_pool: pool.is_empty(),
+            no_tx_pool,
+            skip_empty_block_preinsertion,
             gas_limit: Some(BLOCK_GAS_LIMIT),
             ..Default::default()
         };
@@ -907,11 +930,71 @@ mod tests {
             args,
             |_| Box::new(VecBestTransactions(pool.into_iter())) as BestTransactionsIter<Pool>,
         )?;
-        Ok(outcome
-            .into_payload()
-            .expect("payload was built")
-            .block()
-            .clone())
+        Ok(outcome.into_payload().expect("payload was built"))
+    }
+
+    #[test]
+    fn skipping_empty_preinsertion_preserves_the_complete_block() {
+        for no_tx_pool in [false, true] {
+            let legacy = build_with_options(provider(), vec![], vec![], false, no_tx_pool).unwrap();
+            let opted_in =
+                build_with_options(provider(), vec![], vec![], true, no_tx_pool).unwrap();
+            assert!(legacy.block().body().transactions.is_empty());
+            assert!(legacy.executed_block().is_some());
+            assert!(opted_in.executed_block().is_none());
+            assert_eq!(legacy.block(), opted_in.block());
+            assert_eq!(legacy.fees(), opted_in.fees());
+            assert_eq!(
+                legacy.block().number,
+                DOGEOS_DEV.genesis_header().number + 1
+            );
+            let legacy_wire: alloy_rpc_types_engine::ExecutionPayloadV1 = legacy.into();
+            let opted_in_wire: alloy_rpc_types_engine::ExecutionPayloadV1 = opted_in.into();
+            assert_eq!(legacy_wire, opted_in_wire);
+        }
+    }
+
+    #[test]
+    fn nonempty_payload_keeps_execution_for_pool_forced_and_l1_transactions() {
+        for skip in [false, true] {
+            let provider = provider();
+            let l2 = l2_transaction(&provider, L2_GAS_LIMIT);
+            for (forced, pool) in [
+                (vec![], vec![l2.clone()]),
+                (vec![l2.encoded_2718().into()], vec![]),
+                (vec![l1_message()], vec![]),
+            ] {
+                let no_tx_pool = pool.is_empty();
+                let payload =
+                    build_with_options(provider.clone(), forced, pool, skip, no_tx_pool).unwrap();
+                assert_eq!(payload.block().body().transactions.len(), 1);
+                let executed = payload
+                    .executed_block()
+                    .expect("nonempty execution is retained");
+                assert_eq!(executed.recovered_block.sealed_block(), payload.block());
+                assert_eq!(executed.execution_output.result.receipts.len(), 1);
+            }
+        }
+    }
+
+    #[test]
+    fn skipped_transactions_use_final_block_emptiness_for_preinsertion() {
+        for skip in [false, true] {
+            for forced in [false, true] {
+                let provider = provider();
+                let tx = l2_transaction(&provider, L2_GAS_LIMIT);
+                // The transaction's nonce is zero, so this account makes it invalid at execution.
+                provider.add_account(tx.signer(), ExtendedAccount::new(1, U256::MAX));
+                let (forced_txs, pool) = if forced {
+                    (vec![tx.encoded_2718().into()], vec![])
+                } else {
+                    (vec![], vec![tx])
+                };
+                let payload = build_with_options(provider, forced_txs, pool, skip, forced).unwrap();
+                assert!(payload.block().body().transactions.is_empty());
+                assert_eq!(payload.executed_block().is_none(), skip);
+            }
+        }
     }
 
     fn l1_message_gas_used() -> u64 {
