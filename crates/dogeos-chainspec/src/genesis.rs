@@ -106,10 +106,14 @@ impl DogeosHardforkInfo {
         ]
     }
 
-    /// Rejects a TsukiV2 timestamp that is missing, early, or set without Tsuki, and a schedule
-    /// whose activation times decrease in fork order.
+    /// Rejects a TsukiV2 timestamp missing while Tsuki is set, and a schedule whose activation
+    /// times decrease in fork order.
     fn validate(self) -> Result<Self, serde_json::Error> {
-        self.validate_tsuki_v2()?;
+        if self.tsuki_time.is_some() && self.tsuki_v2_time.is_none() {
+            return Err(serde_json::Error::custom(
+                "`tsukiV2Time` is required when `tsukiTime` is set",
+            ));
+        }
         self.validate_order()
     }
 
@@ -143,21 +147,6 @@ impl DogeosHardforkInfo {
             }
         }
         Ok(self)
-    }
-
-    fn validate_tsuki_v2(self) -> Result<Self, serde_json::Error> {
-        match (self.tsuki_time, self.tsuki_v2_time) {
-            (Some(_), None) => Err(serde_json::Error::custom(
-                "`tsukiV2Time` is required when `tsukiTime` is set",
-            )),
-            (None, Some(_)) => Err(serde_json::Error::custom(
-                "`tsukiV2Time` requires `tsukiTime`",
-            )),
-            (Some(tsuki), Some(tsuki_v2)) if tsuki_v2 < tsuki => Err(serde_json::Error::custom(
-                "`tsukiV2Time` must not be earlier than `tsukiTime`",
-            )),
-            _ => Ok(self),
-        }
     }
 }
 
@@ -345,8 +334,14 @@ mod tests {
             ("chikyu", DogeosHardfork::chikyu()),
             ("dev", DogeosHardfork::dev()),
         ];
-        for (name, genesis) in bundled_geneses() {
+        // dev.json has no config block: the dev spec takes its schedule from
+        // `DogeosHardfork::dev()`, checked above.
+        for (name, genesis) in bundled_geneses()
+            .into_iter()
+            .filter(|(name, _)| *name != "dev.json")
+        {
             let info = DogeosHardforkInfo::try_from(&genesis.config.extra_fields).unwrap();
+            assert!(info.feynman_time.is_some(), "{name} sets no fork times");
             schedules.push((name, info.activation_schedule()));
         }
         for (name, schedule) in schedules {
