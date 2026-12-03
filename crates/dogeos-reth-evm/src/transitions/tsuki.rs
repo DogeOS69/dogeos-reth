@@ -14,6 +14,8 @@ use revm::{
 };
 use revm_scroll::precompile::transfer::NATIVE_DOGE_TOKEN_ADDRESS;
 
+use crate::system_contracts::NATIVE_DOGE_TOKEN_TOTAL_SUPPLY_SLOT;
+
 // Generated from DogeOS69/scroll-contracts@88c845b1 with `yarn export:native-doge-token`.
 // Build: solc 0.8.24, Cancun, optimizer 200 runs, bytecode metadata hash disabled.
 // This runtime follows Celo semantics: CALL status indicates transfer success;
@@ -25,8 +27,10 @@ const TSUKI_NATIVE_DOGE_TOKEN_BYTECODE_HASH: B256 =
     b256!("90a64eee730d7b76311162eaac2977d5a2f0608dc01641e365c4173aa8da1384");
 const TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY: U256 =
     U256::from_limbs([0, 0, 0, 0x0080_0000_0000_0000]);
-const TSUKI_NATIVE_DOGE_TOKEN_STORAGE: [(U256, U256); 1] =
-    [(U256::ZERO, TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY)];
+const TSUKI_NATIVE_DOGE_TOKEN_STORAGE: [(U256, U256); 1] = [(
+    NATIVE_DOGE_TOKEN_TOTAL_SUPPLY_SLOT,
+    TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY,
+)];
 
 /// Applies the Tsuki hard fork to the state by installing the NativeDogeToken predeploy.
 ///

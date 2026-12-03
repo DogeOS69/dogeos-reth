@@ -71,6 +71,15 @@ pub struct ScrollBlockExecutionCtx {
 }
 
 /// Block executor for Scroll.
+///
+/// # State hooks
+///
+/// A hook installed with `set_state_hook` sees every pre-block hard-fork transition reported with
+/// the [`StateChangePreBlockSource::BlockHashesContract`](alloy_evm::block::StateChangePreBlockSource::BlockHashesContract)
+/// source, because alloy has no rollup transition variant. That includes updates to accounts
+/// other than the EIP-2935 contract, such as the gas price oracle, NativeDogeToken or the L2
+/// message queue. The source is only a phase label: use the state payload, and do not filter or
+/// attribute updates by this source. A transition block may report it more than once.
 #[derive(Debug)]
 pub struct ScrollBlockExecutor<Evm, R: ScrollReceiptBuilder, Spec> {
     /// Spec.
@@ -472,7 +481,7 @@ mod tests {
     use crate::{
         L2_MESSAGE_QUEUE_ADDRESS, ScrollRethReceiptBuilder, ScrollTransactionIntoTxEnv,
         TX_L1_FEE_PRECISION_U256, WITHDRAW_TRIE_ROOT_SLOT,
-        gas_price_oracle::L1_GAS_PRICE_ORACLE_ADDRESS,
+        system_contracts::L1_GAS_PRICE_ORACLE_ADDRESS,
     };
     use alloy_evm::{EvmEnv, block::StateChangePreBlockSource};
     use alloy_primitives::{Address, Bytes, keccak256};

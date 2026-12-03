@@ -150,6 +150,10 @@ impl TransactionBuilder<Scroll> for ScrollTransactionRequest {
     }
 
     fn output_tx_type_checked(&self) -> Option<ScrollTxType> {
+        // A blob request cannot be built, so it has no output type.
+        if self.is_blob_request() {
+            return None;
+        }
         self.as_ref().buildable_type().map(map_tx_type)
     }
 
@@ -245,10 +249,22 @@ mod tests {
     }
 
     fn assert_blob_rejected(request: ScrollTransactionRequest) {
+        assert_eq!(request.output_tx_type_checked(), None);
         let error = request.clone().build_unsigned().unwrap_err();
         assert_eq!(error.request, request);
         assert!(matches!(error.error, TransactionBuilderError::Custom(_)));
         assert_eq!(error.error.to_string(), BLOB_REQUEST_UNSUPPORTED);
+    }
+
+    #[test]
+    fn blob_requests_have_no_checked_output_type() {
+        for request in blob_requests() {
+            assert_eq!(request.output_tx_type_checked(), None);
+        }
+        assert_eq!(
+            eip1559_request().output_tx_type_checked(),
+            Some(ScrollTxType::Eip1559)
+        );
     }
 
     #[test]

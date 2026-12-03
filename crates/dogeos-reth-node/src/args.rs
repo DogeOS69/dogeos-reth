@@ -25,7 +25,9 @@ pub struct DogeosRollupArgs {
     /// Maximum encoded transaction bytes selected for one payload.
     ///
     /// This local payload-builder limit can cause a pool-admitted transaction to be skipped if
-    /// including it would exceed the payload limit.
+    /// including it would exceed the payload limit. Raising it above the chain spec's
+    /// `max_tx_payload_bytes_per_block` does not relax pool admission: the pool always rejects a
+    /// transaction whose encoded size exceeds the chain-spec value.
     #[arg(
         long = "scroll.payload-size-limit",
         default_value_t = DOGEOS_DEFAULT_PAYLOAD_SIZE_LIMIT

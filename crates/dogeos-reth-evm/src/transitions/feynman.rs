@@ -8,7 +8,7 @@ use revm::{
 };
 
 // Import L1GasPriceOracle address and slots.
-use crate::gas_price_oracle::*;
+use crate::system_contracts::*;
 
 /// Bytecode of L1 gas price oracle at Feynman transition.
 pub const FEYNMAN_L1_GAS_PRICE_ORACLE_BYTECODE: Bytes = bytes!(

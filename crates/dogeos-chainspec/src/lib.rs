@@ -465,12 +465,15 @@ mod tests {
         }
     }
 
-    /// A Chikyu-derived custom genesis with Feynman at 10 and the given Tsuki and TsukiV2 times.
+    /// A Chikyu-derived custom genesis with Feynman at 10, Galileo and GalileoV2 at 20, and the
+    /// given Tsuki and TsukiV2 times.
     fn genesis_with_tsuki_v2_time(tsuki: u64, tsuki_v2: serde_json::Value) -> Genesis {
         let mut genesis: Genesis =
             serde_json::from_str(include_str!("../res/genesis/chikyu_dogeos.json")).unwrap();
         for (field, value) in [
             ("feynmanTime", 10.into()),
+            ("galileoTime", 20.into()),
+            ("galileoV2Time", 20.into()),
             ("tsukiTime", tsuki.into()),
             ("tsukiV2Time", tsuki_v2),
         ] {
@@ -995,13 +998,20 @@ mod tests {
             let mut genesis: Genesis =
                 serde_json::from_str(include_str!("../res/genesis/chikyu_dogeos.json")).unwrap();
             genesis.timestamp = genesis_time;
+            // Fork times must ascend in fork order, so the moved fork is GalileoV2 up to Tsuki and
+            // TsukiV2 after it.
+            let moved = if fork_time > tsuki_time {
+                "tsukiV2Time"
+            } else {
+                "galileoV2Time"
+            };
             for (field, time) in [
                 ("feynmanTime", 10),
                 ("galileoTime", 20),
+                ("galileoV2Time", 20),
                 ("tsukiTime", tsuki_time),
                 ("tsukiV2Time", tsuki_time),
-                // The activation timestamp, not the fork's enum order, determines inclusion.
-                ("galileoV2Time", fork_time),
+                (moved, fork_time),
             ] {
                 genesis
                     .config

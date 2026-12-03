@@ -8,7 +8,7 @@ use revm::{
 };
 
 // Import L1GasPriceOracle address and slots.
-use crate::gas_price_oracle::*;
+use crate::system_contracts::*;
 
 /// Runtime bytecode of `L1GasPriceOracle` installed by the `GalileoV2` transition.
 ///
