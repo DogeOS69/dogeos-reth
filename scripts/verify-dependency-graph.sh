@@ -8,7 +8,7 @@ cargo metadata --locked --offline --format-version 1 > "$metadata_file"
 
 # `DogeOS69/reth` is the clean upstream-lineage patch fork. Exact source
 # allowlisting also excludes the legacy, heavily modified `DogeOS69/scroll-reth`.
-reth_source="git+https://github.com/DogeOS69/reth.git?rev=8ff5c08a251f1d65473c145c00c9a13c955f0af0#8ff5c08a251f1d65473c145c00c9a13c955f0af0"
+reth_source="git+https://github.com/DogeOS69/reth.git?rev=d8db066090230c45625b379bc4704f2a3d32f486#d8db066090230c45625b379bc4704f2a3d32f486"
 revm_scroll_source="git+https://github.com/DogeOS69/dogeos-revm.git?rev=77a60901f189bce47d9dcc69df7d471293acdabf#77a60901f189bce47d9dcc69df7d471293acdabf"
 discv5_source="git+https://github.com/sigp/discv5?rev=7663c00#7663c00ee0837ea98547caaedede95d9d6736f4d"
 da_codec_source="git+https://github.com/scroll-tech/da-codec?rev=54929786434f00efd00431517a332f1ec8ca58d4#54929786434f00efd00431517a332f1ec8ca58d4"

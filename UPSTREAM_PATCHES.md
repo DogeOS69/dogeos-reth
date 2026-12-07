@@ -2,7 +2,7 @@
 
 The execution baseline is official Reth **v2.8.1**
 `d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The reviewed DogeOS fork is pinned at
-`8ff5c08a251f1d65473c145c00c9a13c955f0af0`. Its `UPSTREAM_PATCHES.md` records the
+`d8db066090230c45625b379bc4704f2a3d32f486`. Its `UPSTREAM_PATCHES.md` records the
 source commits, regression tests and upstream-equivalence audit. Production Reth
 crates must come from this immutable source; the legacy `scroll-reth` fork is not
 permitted as a production dependency.

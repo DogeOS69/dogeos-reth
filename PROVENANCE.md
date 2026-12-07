@@ -75,7 +75,7 @@ primitives 1.6.1 / Reth registry crates 0.8.2. See `DEPENDENCY_AUDIT.md` for
 lockfile constraints and the qualification gates.
 
 The Reth compatibility stack is pinned at immutable remote revision
-`8ff5c08a251f1d65473c145c00c9a13c955f0af0`; the DogeOS execution adapter is pinned
+`d8db066090230c45625b379bc4704f2a3d32f486`; the DogeOS execution adapter is pinned
 at `77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock` and
 `scripts/verify-dependency-graph.sh` authenticate both exact sources. The frozen
 oracle, genesis and fixture inputs above are unchanged.

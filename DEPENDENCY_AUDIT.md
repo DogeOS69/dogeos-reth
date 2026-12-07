@@ -16,7 +16,7 @@ rejects `evm2` packages and features.
 
 | Component | Selection |
 | --- | --- |
-| Reth | v2.8.1 plus required DogeOS patches / `8ff5c08a251f1d65473c145c00c9a13c955f0af0` |
+| Reth | v2.8.1 plus required DogeOS patches / `d8db066090230c45625b379bc4704f2a3d32f486` |
 | REVM | `43.0.3` |
 | `revm-scroll` | REVM 43 execution adapter / `77a60901f189bce47d9dcc69df7d471293acdabf` |
 | Alloy API family | `2.5.0` |
