@@ -3,8 +3,8 @@ use alloy_eips::calc_next_block_base_fee;
 use alloy_primitives::U256;
 use dogeos_chainspec::{ChainConfig, ScrollChainConfig};
 use dogeos_hardforks::DogeosHardforks;
+use evm2::evm::Database;
 use reth_chainspec::EthChainSpec;
-use revm::Database;
 
 use crate::system_contracts::L2_BASE_FEE_OVERHEAD_SLOT;
 
@@ -130,7 +130,8 @@ where
     DB: Database,
 {
     let system_config = chain_spec.chain_config().l1_config.l2_system_config_address;
-    let configured_overhead = db.storage(system_config, L2_BASE_FEE_OVERHEAD_SLOT)?;
+    db.get_account(&system_config)?;
+    let configured_overhead = db.get_storage(&system_config, &L2_BASE_FEE_OVERHEAD_SLOT)?;
     Ok(if configured_overhead == U256::ZERO {
         DEFAULT_BASE_FEE_OVERHEAD
     } else {
@@ -178,8 +179,9 @@ pub fn next_block_base_fee_with_overhead<ChainSpec: EthChainSpec + DogeosHardfor
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_utils::seed;
     use dogeos_chainspec::{DOGEOS_CHIKYU, DOGEOS_MAINNET};
-    use revm::database::{EmptyDB, State, states::plain_account::PlainStorage};
+    use evm2::evm::{CacheDB, EmptyDB};
 
     /// Mainnet-scale block gas limit; with elasticity 10 the target is 3M gas.
     const GAS_LIMIT: u64 = 30_000_000;
@@ -197,15 +199,13 @@ mod tests {
         }
     }
 
-    fn state_with_overhead(overhead: u64) -> State<EmptyDB> {
-        let mut state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
-        state.insert_account_with_storage(
+    fn state_with_overhead(overhead: u64) -> CacheDB<EmptyDB> {
+        let mut state = CacheDB::new(EmptyDB::default());
+        seed(
+            &mut state,
             DOGEOS_MAINNET.config.l1_config.l2_system_config_address,
             Default::default(),
-            PlainStorage::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::from(overhead))]),
+            Vec::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::from(overhead))]),
         );
         state
     }
@@ -276,15 +276,13 @@ mod tests {
 
             // Through the state, exactly as the payload builder calls it.
             let provider = ScrollBaseFeeProvider::new(spec.clone());
-            let mut state = State::builder()
-                .with_database(EmptyDB::default())
-                .with_bundle_update()
-                .build();
+            let mut state = CacheDB::new(EmptyDB::default());
             if slot_101 != U256::ZERO {
-                state.insert_account_with_storage(
+                seed(
+                    &mut state,
                     spec.config.l1_config.l2_system_config_address,
                     Default::default(),
-                    PlainStorage::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, slot_101)]),
+                    Vec::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, slot_101)]),
                 );
             }
             let mut header = parent(inputs.base_fee_per_gas, inputs.gas_used);
@@ -327,14 +325,12 @@ mod tests {
     #[test]
     fn an_oversized_overhead_saturates_to_u64_max() -> eyre::Result<()> {
         let provider = ScrollBaseFeeProvider::new(DOGEOS_MAINNET.clone());
-        let mut state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
-        state.insert_account_with_storage(
+        let mut state = CacheDB::new(EmptyDB::default());
+        seed(
+            &mut state,
             DOGEOS_MAINNET.config.l1_config.l2_system_config_address,
             Default::default(),
-            PlainStorage::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::MAX)]),
+            Vec::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::MAX)]),
         );
         assert_eq!(provider.base_fee_overhead(&mut state)?, u64::MAX);
 
@@ -370,10 +366,7 @@ mod tests {
 
     #[test]
     fn default_overhead_preserves_fee_at_target_gas() -> eyre::Result<()> {
-        let mut state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
+        let mut state = CacheDB::new(EmptyDB::default());
         let provider = ScrollBaseFeeProvider::new(DOGEOS_MAINNET.clone());
 
         assert_eq!(
@@ -467,14 +460,12 @@ mod tests {
         ] {
             let mut parent = parent(9_500_000_000, GAS_LIMIT);
             parent.timestamp = timestamp - 1;
-            let mut state = State::builder()
-                .with_database(EmptyDB::default())
-                .with_bundle_update()
-                .build();
-            state.insert_account_with_storage(
+            let mut state = CacheDB::new(EmptyDB::default());
+            seed(
+                &mut state,
                 DOGEOS_CHIKYU.config.l1_config.l2_system_config_address,
                 Default::default(),
-                PlainStorage::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::from(100_000_000))]),
+                Vec::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::from(100_000_000))]),
             );
             assert_eq!(
                 provider.next_block_base_fee(&mut state, &parent, timestamp)?,
@@ -488,14 +479,12 @@ mod tests {
     fn prediction_applies_tsuki_v2_to_a_parent_one_second_before_activation() -> eyre::Result<()> {
         let tsuki_v2 = dogeos_hardforks::CHIKYU_TSUKI_V2_TIMESTAMP;
         let provider = ScrollBaseFeeProvider::new(DOGEOS_CHIKYU.clone());
-        let mut state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
-        state.insert_account_with_storage(
+        let mut state = CacheDB::new(EmptyDB::default());
+        seed(
+            &mut state,
             DOGEOS_CHIKYU.config.l1_config.l2_system_config_address,
             Default::default(),
-            PlainStorage::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::from(100_000_000))]),
+            Vec::from_iter([(L2_BASE_FEE_OVERHEAD_SLOT, U256::from(100_000_000))]),
         );
         // A full parent at 9.5 gwei with a 0.1 gwei overhead: D8/E2 clamps at 10 gwei, while
         // D48/E10 under the 420,000 gwei cap gives 11.2625 gwei.

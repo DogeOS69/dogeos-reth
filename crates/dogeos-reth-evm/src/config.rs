@@ -1,13 +1,11 @@
 use crate::{
-    ScrollBlockAssembler, ScrollBlockExecutionCtx, ScrollBlockExecutorFactory,
-    ScrollDefaultPrecompilesFactory, ScrollPrecompilesFactory, ScrollReceiptBuilder,
-    ScrollRethReceiptBuilder, ScrollTransactionIntoTxEnv, spec_id_at_timestamp_and_number,
+    ScrollBlockAssembler, ScrollBlockExecutionCtx, ScrollBlockExecutorFactory, ScrollEvmEnv,
+    ScrollReceiptBuilder, ScrollRethReceiptBuilder, spec_id_at_timestamp_and_number,
 };
 use alloc::sync::Arc;
 use alloy_consensus::{Block, BlockBody, BlockHeader, Header};
 #[cfg(feature = "std")]
 use alloy_eips::Decodable2718;
-use alloy_evm::{FromRecoveredTx, FromTxWithEncoded};
 #[cfg(feature = "std")]
 use alloy_primitives::Bytes;
 use alloy_primitives::{Address, B256, BlockNumber, BlockTimestamp, U256};
@@ -15,22 +13,24 @@ use alloy_primitives::{Address, B256, BlockNumber, BlockTimestamp, U256};
 use alloy_rpc_types_engine::ExecutionData;
 use core::convert::Infallible;
 use dogeos_chainspec::{ChainConfig, DogeosChainSpec, ScrollChainConfig};
+use dogeos_evm2::{
+    DogeOSBlockEnv as BlockEnv, DogeOSBlockExt, DogeOSSpecId as ScrollSpecId, DogeOSTransaction,
+};
 use dogeos_hardforks::{DogeosHardfork, DogeosHardforks};
 use dogeos_reth_primitives::{DogeosPrimitives, ScrollReceipt};
 use reth_chainspec::EthChainSpec;
 #[cfg(feature = "std")]
 use reth_evm::{ConfigureEngineEvm, EvmEnvFor, ExecutableTxIterator};
 use reth_evm::{
-    ConfigureEvm, EvmEnv,
+    ConfigureEvm,
     execute::{BlockExecutionError, BlockValidationError},
 };
+use reth_evm::{FromRecoveredTx, FromTxWithEncoded};
 #[cfg(feature = "std")]
 use reth_primitives_traits::TxTy;
 use reth_primitives_traits::{NodePrimitives, SealedBlock, SealedHeader, SignedTransaction};
 #[cfg(feature = "std")]
 use reth_storage_errors::any::AnyError;
-use revm::context::{BlockEnv, CfgEnv, TxEnv};
-use revm_scroll::{ScrollSpecId, builder::ScrollCfgExt};
 
 /// Complete Reth EVM configuration for Feynman+ DogeOS chains.
 #[derive(Debug)]
@@ -38,15 +38,14 @@ pub struct ScrollEvmConfig<
     ChainSpec = DogeosChainSpec,
     N: NodePrimitives = DogeosPrimitives,
     R = ScrollRethReceiptBuilder,
-    P = ScrollDefaultPrecompilesFactory,
 > {
-    executor_factory: ScrollBlockExecutorFactory<R, Arc<ChainSpec>, P>,
+    executor_factory: ScrollBlockExecutorFactory<R, Arc<ChainSpec>>,
     block_assembler: ScrollBlockAssembler<ChainSpec>,
     _primitives: core::marker::PhantomData<N>,
 }
 
 #[cfg(feature = "std")]
-impl<ChainSpec, N, R, P> ConfigureEngineEvm<ExecutionData> for ScrollEvmConfig<ChainSpec, N, R, P>
+impl<ChainSpec, N, R> ConfigureEngineEvm<ExecutionData> for ScrollEvmConfig<ChainSpec, N, R>
 where
     ChainSpec: EthChainSpec<Header = Header>
         + ChainConfig<Config = ScrollChainConfig>
@@ -59,36 +58,33 @@ where
             BlockBody = BlockBody<R::Transaction>,
             Block = Block<R::Transaction>,
         >,
-    ScrollTransactionIntoTxEnv<TxEnv>:
-        FromRecoveredTx<N::SignedTx> + FromTxWithEncoded<N::SignedTx>,
+    DogeOSTransaction: FromRecoveredTx<N::SignedTx> + FromTxWithEncoded<N::SignedTx>,
     R: ScrollReceiptBuilder<Receipt = ScrollReceipt, Transaction: SignedTransaction>,
-    P: ScrollPrecompilesFactory,
     Self: Send + Sync + Unpin + Clone + 'static,
 {
     fn evm_env_for_payload(&self, payload: &ExecutionData) -> Result<EvmEnvFor<Self>, Self::Error> {
         let timestamp = payload.payload.timestamp();
         let block_number = payload.payload.block_number();
         let spec_id = self.spec_id_at_timestamp_and_number(timestamp, block_number);
-        let cfg_env = CfgEnv::new_scroll(spec_id).with_chain_id(self.chain_spec().chain().id());
         let beneficiary = self
             .chain_spec()
             .chain_config()
             .fee_vault_address
             .unwrap_or_else(|| payload.payload.fee_recipient());
 
-        Ok(EvmEnv::new(
-            cfg_env,
+        Ok(ScrollEvmEnv::new(
+            spec_id,
             BlockEnv {
                 number: U256::from(block_number),
                 beneficiary,
                 timestamp: U256::from(timestamp),
                 difficulty: U256::ONE,
-                prevrandao: Some(B256::ZERO),
-                gas_limit: payload.payload.gas_limit(),
-                basefee: payload.payload.saturated_base_fee_per_gas(),
-                blob_excess_gas_and_price: None,
-                slot_num: 0,
+                prevrandao: U256::ZERO,
+                gas_limit: U256::from(payload.payload.gas_limit()),
+                basefee: U256::from(payload.payload.saturated_base_fee_per_gas()),
+                ..Default::default()
             },
+            self.chain_spec().chain().id(),
         ))
     }
 
@@ -117,9 +113,7 @@ where
     }
 }
 
-impl<ChainSpec, N: NodePrimitives, R: Clone, P: Clone> Clone
-    for ScrollEvmConfig<ChainSpec, N, R, P>
-{
+impl<ChainSpec, N: NodePrimitives, R: Clone> Clone for ScrollEvmConfig<ChainSpec, N, R> {
     fn clone(&self) -> Self {
         Self {
             executor_factory: self.executor_factory.clone(),
@@ -138,7 +132,7 @@ where
     }
 }
 
-impl<ChainSpec, N: NodePrimitives, R, P: Default> ScrollEvmConfig<ChainSpec, N, R, P>
+impl<ChainSpec, N: NodePrimitives, R> ScrollEvmConfig<ChainSpec, N, R>
 where
     ChainSpec: DogeosHardforks + ChainConfig<Config = ScrollChainConfig>,
 {
@@ -176,7 +170,7 @@ pub struct ScrollNextBlockEnvAttributes {
     pub base_fee: u64,
 }
 
-impl<ChainSpec, N, R, P> ConfigureEvm for ScrollEvmConfig<ChainSpec, N, R, P>
+impl<ChainSpec, N, R> ConfigureEvm for ScrollEvmConfig<ChainSpec, N, R>
 where
     ChainSpec: EthChainSpec<Header = Header>
         + ChainConfig<Config = ScrollChainConfig>
@@ -189,16 +183,14 @@ where
             BlockBody = BlockBody<R::Transaction>,
             Block = Block<R::Transaction>,
         >,
-    ScrollTransactionIntoTxEnv<TxEnv>:
-        FromRecoveredTx<N::SignedTx> + FromTxWithEncoded<N::SignedTx>,
+    DogeOSTransaction: FromRecoveredTx<N::SignedTx> + FromTxWithEncoded<N::SignedTx>,
     R: ScrollReceiptBuilder<Receipt = ScrollReceipt, Transaction: SignedTransaction>,
-    P: ScrollPrecompilesFactory,
     Self: Send + Sync + Unpin + Clone + 'static,
 {
     type Primitives = N;
     type Error = Infallible;
     type NextBlockEnvCtx = ScrollNextBlockEnvAttributes;
-    type BlockExecutorFactory = ScrollBlockExecutorFactory<R, Arc<ChainSpec>, P>;
+    type BlockExecutorFactory = ScrollBlockExecutorFactory<R, Arc<ChainSpec>>;
     type BlockAssembler = ScrollBlockAssembler<ChainSpec>;
 
     fn block_executor_factory(&self) -> &Self::BlockExecutorFactory {
@@ -209,10 +201,10 @@ where
         &self.block_assembler
     }
 
-    fn validate_block_pre_execution<DB: revm::Database>(
+    fn validate_block_pre_execution<DB: reth_evm::Database>(
         &self,
         db: &mut DB,
-        env: &EvmEnv<ScrollSpecId>,
+        env: &ScrollEvmEnv,
         parent_hash: B256,
         parent: &SealedHeader<Header>,
     ) -> Result<(), BlockExecutionError> {
@@ -231,10 +223,8 @@ where
             })?;
         let expected = crate::ScrollBaseFeeProvider::new(self.chain_spec().clone())
             .next_block_base_fee_for_parent(db, &parent_inputs, timestamp)
-            .map_err(|err| {
-                BlockExecutionError::msg(format!("failed to read the base-fee overhead: {err}"))
-            })?;
-        let got = env.block_env.basefee;
+            .map_err(BlockExecutionError::other)?;
+        let got = env.block_env.basefee.saturating_to::<u64>();
         if got != expected {
             return Err(BlockValidationError::msg(format!(
                 "invalid base fee: got {got}, expected {expected}"
@@ -244,27 +234,32 @@ where
         Ok(())
     }
 
-    fn evm_env(&self, header: &Header) -> Result<EvmEnv<ScrollSpecId>, Self::Error> {
+    fn evm_env(&self, header: &Header) -> Result<ScrollEvmEnv, Self::Error> {
         let spec_id = self.spec_id_at_timestamp_and_number(header.timestamp(), header.number());
-        let cfg_env = CfgEnv::new_scroll(spec_id).with_chain_id(self.chain_spec().chain().id());
         let beneficiary = self
             .chain_spec()
             .chain_config()
             .fee_vault_address
             .unwrap_or_else(|| header.beneficiary());
-        Ok(EvmEnv::new(
-            cfg_env,
+        Ok(ScrollEvmEnv::new(
+            spec_id,
             BlockEnv {
                 number: U256::from(header.number()),
                 beneficiary,
                 timestamp: U256::from(header.timestamp()),
-                gas_limit: header.gas_limit(),
-                basefee: header.base_fee_per_gas().unwrap_or_default(),
+                gas_limit: U256::from(header.gas_limit()),
+                basefee: U256::from(header.base_fee_per_gas().unwrap_or_default()),
                 difficulty: header.difficulty(),
-                prevrandao: header.mix_hash(),
-                blob_excess_gas_and_price: None,
-                slot_num: 0,
+                prevrandao: header
+                    .mix_hash()
+                    .map(|hash| U256::from_be_bytes(hash.0))
+                    .unwrap_or_default(),
+                ext: DogeOSBlockExt {
+                    prevrandao_present: header.mix_hash().is_some(),
+                },
+                ..Default::default()
             },
+            self.chain_spec().chain().id(),
         ))
     }
 
@@ -272,35 +267,37 @@ where
         &self,
         parent: &Header,
         attributes: &Self::NextBlockEnvCtx,
-    ) -> Result<EvmEnv<ScrollSpecId>, Self::Error> {
+    ) -> Result<ScrollEvmEnv, Self::Error> {
         let number = parent.number() + 1;
         let spec_id = self.spec_id_at_timestamp_and_number(attributes.timestamp, number);
-        let cfg_env = CfgEnv::new_scroll(spec_id).with_chain_id(self.chain_spec().chain().id());
         let beneficiary = self
             .chain_spec()
             .chain_config()
             .fee_vault_address
             .unwrap_or(attributes.suggested_fee_recipient);
-        Ok(EvmEnv::new(
-            cfg_env,
+        Ok(ScrollEvmEnv::new(
+            spec_id,
             BlockEnv {
                 number: U256::from(number),
                 beneficiary,
                 timestamp: U256::from(attributes.timestamp),
-                gas_limit: attributes.gas_limit,
-                basefee: attributes.base_fee,
+                gas_limit: U256::from(attributes.gas_limit),
+                basefee: U256::from(attributes.base_fee),
                 difficulty: U256::ONE,
-                prevrandao: Some(B256::ZERO),
-                blob_excess_gas_and_price: None,
-                slot_num: 0,
+                prevrandao: U256::ZERO,
+                ..Default::default()
             },
+            self.chain_spec().chain().id(),
         ))
     }
 
-    fn context_for_block(
+    fn context_for_block<'a>(
         &self,
-        block: &SealedBlock<Block<N::SignedTx>>,
-    ) -> Result<ScrollBlockExecutionCtx, Self::Error> {
+        block: &'a SealedBlock<Block<N::SignedTx>>,
+    ) -> Result<ScrollBlockExecutionCtx, Self::Error>
+    where
+        Self: 'a,
+    {
         Ok(ScrollBlockExecutionCtx {
             parent_hash: block.header().parent_hash(),
         })
@@ -320,8 +317,18 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_utils::seed;
+    use alloy_consensus::{Signed, TxLegacy};
+    use alloy_primitives::{Signature, TxKind};
     use alloy_rpc_types_engine::{ExecutionPayload, ExecutionPayloadSidecar, ExecutionPayloadV1};
     use dogeos_chainspec::{DOGEOS_CHIKYU, DOGEOS_MAINNET};
+    use dogeos_reth_primitives::ScrollTransactionSigned;
+    use evm2::{
+        AccountInfo,
+        evm::{CacheDB, EmptyDB},
+    };
+    use reth_evm::execute::Executor;
+    use reth_primitives_traits::RecoveredBlock;
 
     #[test]
     fn supported_mainnet_selects_tsuki_v2_at_genesis() {
@@ -366,8 +373,6 @@ mod tests {
         row: &serde_json::Value,
         base_fee: u64,
     ) -> bool {
-        use revm::database::{EmptyDB, State, states::plain_account::PlainStorage};
-
         let field = |name: &str| row[name].as_u64().expect(name);
         let parent = SealedHeader::seal_slow(Header {
             number: field("number") - 1,
@@ -387,15 +392,16 @@ mod tests {
             .as_str()
             .and_then(|value| U256::from_str_radix(value.trim_start_matches("0x"), 16).ok())
             .expect("parent_slot_101");
-        let mut db = State::builder().with_database(EmptyDB::default()).build();
-        db.insert_account_with_storage(
+        let mut db = CacheDB::new(EmptyDB::default());
+        seed(
+            &mut db,
             config
                 .chain_spec()
                 .config
                 .l1_config
                 .l2_system_config_address,
             Default::default(),
-            PlainStorage::from_iter([(U256::from(101), slot_101)]),
+            Vec::from_iter([(U256::from(101), slot_101)]),
         );
         let env = config.evm_env(&child).unwrap();
         config
@@ -483,8 +489,6 @@ mod tests {
 
     #[test]
     fn mainnet_block_one_uses_tsuki_v2_fee_rules() {
-        use revm::database::EmptyDB;
-
         let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
         // A full parent 1 gwei above the default overhead: D48/E10 grows the excess by 9/48.
         let parent = SealedHeader::seal_slow(Header {
@@ -502,7 +506,7 @@ mod tests {
             ..Default::default()
         };
         let env = config.evm_env(&child).unwrap();
-        assert_eq!(env.cfg_env.spec, ScrollSpecId::TSUKI_V2);
+        assert_eq!(env.spec, ScrollSpecId::TSUKI_V2);
         config
             .validate_block_pre_execution(&mut EmptyDB::default(), &env, parent.hash(), &parent)
             .unwrap();
@@ -522,8 +526,6 @@ mod tests {
 
     #[test]
     fn import_hook_checks_the_fee_and_parent() {
-        use revm::database::EmptyDB;
-
         let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
         let parent = SealedHeader::seal_slow(Header {
             gas_limit: 30_000_000,
@@ -544,7 +546,7 @@ mod tests {
             .validate_block_pre_execution(&mut db, &env, parent.hash(), &parent)
             .unwrap();
         for fee in [1_015_679_999, 1_015_680_001] {
-            env.block_env.basefee = fee;
+            env.block_env.basefee = U256::from(fee);
             assert!(matches!(
                 config.validate_block_pre_execution(&mut db, &env, parent.hash(), &parent),
                 Err(BlockExecutionError::Validation(_))
@@ -563,37 +565,28 @@ mod tests {
 
     #[test]
     fn import_validation_uses_the_batch_pre_state() {
-        use alloy_consensus::{Signed, TxLegacy};
-        use alloy_primitives::{Signature, TxKind};
-        use dogeos_reth_primitives::ScrollTransactionSigned;
-        use reth_evm::execute::Executor;
-        use reth_primitives_traits::RecoveredBlock;
-        use revm::{
-            database::{EmptyDB, State, states::plain_account::PlainStorage},
-            state::AccountInfo,
-        };
-
         const GAS_LIMIT: u64 = 30_000_000;
         const OLD: u64 = 100_000_000;
         const NEW: u64 = 200_000_000;
         let sender = Address::repeat_byte(0x55);
         let system_config = DOGEOS_MAINNET.config.l1_config.l2_system_config_address;
         let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
-        let mut db = State::builder().with_database(EmptyDB::default()).build();
-        db.insert_account(
-            sender,
+        let mut db = CacheDB::new(EmptyDB::default());
+        db.insert_account_info(
+            &sender,
             AccountInfo {
                 balance: U256::from(10u64).pow(U256::from(18u64)),
                 ..Default::default()
             },
         );
         // SSTORE(101, calldata[0:32]); STOP.
-        db.insert_account_with_storage(
+        seed(
+            &mut db,
             system_config,
-            AccountInfo::from_bytecode(revm::bytecode::Bytecode::new_raw(
+            AccountInfo::default().with_code(evm2::bytecode::Bytecode::new_raw(
                 [0x60, 0x00, 0x35, 0x60, 0x65, 0x55, 0x00].into(),
             )),
-            PlainStorage::from_iter([(U256::from(101), U256::from(OLD))]),
+            Vec::from_iter([(U256::from(101), U256::from(OLD))]),
         );
         let genesis = SealedHeader::seal_slow(Header {
             gas_limit: GAS_LIMIT,
@@ -708,10 +701,10 @@ mod tests {
         let environment = config.evm_env_for_payload(&payload).unwrap();
         assert_eq!(environment.block_env.number, U256::from(7));
         assert_eq!(environment.block_env.timestamp, U256::from(9));
-        assert_eq!(environment.block_env.gas_limit, 30_000_000);
-        assert_eq!(environment.block_env.basefee, 10);
+        assert_eq!(environment.block_env.gas_limit, U256::from(30_000_000));
+        assert_eq!(environment.block_env.basefee, U256::from(10));
         assert_eq!(environment.block_env.difficulty, U256::ONE);
-        assert_eq!(environment.block_env.prevrandao, Some(B256::ZERO));
+        assert_eq!(environment.block_env.prevrandao, U256::ZERO);
         assert_eq!(
             environment.block_env.beneficiary,
             DOGEOS_MAINNET

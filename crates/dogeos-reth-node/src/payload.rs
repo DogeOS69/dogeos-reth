@@ -59,8 +59,13 @@ where
     Pool: TransactionPool<Transaction: PoolTransaction<Consensus = ScrollTransactionSigned>>
         + Unpin
         + 'static,
-    Evm: ConfigureEvm<Primitives = DogeosPrimitives, NextBlockEnvCtx = ScrollNextBlockEnvAttributes>
-        + 'static,
+    Evm: ConfigureEvm<
+            Primitives = DogeosPrimitives,
+            NextBlockEnvCtx = ScrollNextBlockEnvAttributes,
+            BlockExecutorFactory: reth_evm::BlockExecutorFactory<
+                EvmTypes = dogeos_evm2::DogeOSTypes,
+            >,
+        > + 'static,
 {
     type PayloadBuilder = ScrollPayloadBuilder<Pool, Node::Provider, Evm>;
 

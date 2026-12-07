@@ -1,6 +1,5 @@
 use crate::{ReceiptBuilderCtx, ScrollReceiptBuilder};
 use alloy_consensus::{Eip658Value, Receipt};
-use alloy_evm::Evm;
 use dogeos_protocol_types::ScrollTransactionReceipt;
 use dogeos_reth_primitives::{ScrollReceipt, ScrollTransactionSigned, ScrollTxType};
 
@@ -13,11 +12,11 @@ impl ScrollReceiptBuilder for ScrollRethReceiptBuilder {
     type Transaction = ScrollTransactionSigned;
     type Receipt = ScrollReceipt;
 
-    fn build_receipt<E: Evm>(&self, ctx: ReceiptBuilderCtx<E>) -> Self::Receipt {
+    fn build_receipt(&self, ctx: ReceiptBuilderCtx) -> Self::Receipt {
         let inner = Receipt {
             status: Eip658Value::Eip658(ctx.result.is_success()),
             cumulative_gas_used: ctx.cumulative_gas_used,
-            logs: ctx.result.into_logs(),
+            logs: ctx.result.logs,
         };
         let with_l1_fee = |inner| ScrollTransactionReceipt::new(inner, ctx.l1_fee);
 

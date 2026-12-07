@@ -9,30 +9,30 @@ publish = false
 
 [dependencies]
 alloy-consensus.workspace = true
+alloy-eip7928.workspace = true
 alloy-eips.workspace = true
-alloy-evm = { workspace = true, features = ["rpc"] }
 alloy-primitives.workspace = true
 alloy-rpc-types-engine = { workspace = true, optional = true }
 auto_impl.workspace = true
 dogeos-chainspec.workspace = true
+dogeos-evm2 = { workspace = true, features = ["reth"] }
 dogeos-hardforks.workspace = true
-dogeos-protocol-types.workspace = true
+dogeos-protocol-types = { workspace = true, features = ["reth-evm2"] }
 dogeos-reth-primitives = { workspace = true, optional = true }
 encoder-standard = { workspace = true, optional = true }
-reth-evm = { workspace = true, optional = true }
-reth-execution-types = { workspace = true, optional = true }
+evm2.workspace = true
 reth-chainspec.workspace = true
+reth-evm.workspace = true
+reth-execution-types = { workspace = true, optional = true }
 reth-primitives-traits = { workspace = true, optional = true }
 reth-storage-errors = { workspace = true, optional = true }
-revm = { workspace = true, features = ["optional_no_base_fee"] }
-revm-scroll.workspace = true
+reth-trie-common.workspace = true
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
 alloy-rpc-types-debug.workspace = true
-reth-trie-common.workspace = true
 eyre.workspace = true
-reth-revm = { workspace = true, features = ["witness"] }
+reth-evm = { workspace = true, features = ["witness"] }
 reth-storage-api.workspace = true
 serde_json.workspace = true
 
@@ -41,7 +41,6 @@ default = ["std"]
 std = [
     "alloy-consensus/std",
     "alloy-eips/std",
-    "alloy-evm/std",
     "alloy-primitives/std",
     "dep:alloy-rpc-types-engine",
     "alloy-rpc-types-engine/std",
@@ -51,7 +50,6 @@ std = [
     "dogeos-hardforks/std",
     "dep:dogeos-reth-primitives",
     "dogeos-reth-primitives/std",
-    "dep:reth-evm",
     "reth-evm/std",
     "dep:reth-execution-types",
     "reth-execution-types/std",
@@ -60,8 +58,9 @@ std = [
     "reth-primitives-traits/std",
     "dep:reth-storage-errors",
     "reth-storage-errors/std",
-    "revm/std",
-    "revm-scroll/std",
+    "dogeos-evm2/std",
+    "evm2/std",
+    "reth-trie-common/std",
     "serde?/std",
     "zstd_compression",
 ]
@@ -71,7 +70,6 @@ serde = [
     "alloy-eips/serde",
     "alloy-primitives/serde",
     "dogeos-protocol-types/serde",
-    "revm/serde",
-    "revm-scroll/serde",
+    "dogeos-evm2/serde",
 ]
 zstd_compression = ["dep:encoder-standard"]

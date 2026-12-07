@@ -35,6 +35,10 @@ modular-bitfield = { workspace = true, optional = true }
 alloy-serde = { version = "2.5", default-features = false, optional = true }
 serde = { workspace = true, features = ["derive"], optional = true }
 
+# reth-evm2
+reth-evm = { workspace = true, optional = true }
+dogeos-evm2 = { workspace = true, optional = true }
+
 [dev-dependencies]
 rand.workspace = true
 bincode.workspace = true
@@ -62,6 +66,7 @@ std = [
     "serde_json/std",
     "serde_with?/std",
 ]
+reth-evm2 = ["dep:reth-evm", "dep:dogeos-evm2"]
 k256 = [
     "alloy-primitives/k256",
     "alloy-consensus/k256",

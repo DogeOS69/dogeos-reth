@@ -148,6 +148,7 @@ pub const NATIVE_DOGE_TOKEN_TOTAL_SUPPLY_SLOT: U256 = U256::ZERO;
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dogeos_evm2::l1block;
 
     #[test]
     fn l2_system_config_overhead_slot_is_101() {
@@ -182,8 +183,6 @@ mod tests {
     /// The EVM reads the oracle fee inputs through revm-scroll's own constants.
     #[test]
     fn l1_gas_price_oracle_slots_match_revm_scroll() {
-        use revm_scroll::l1block;
-
         assert_eq!(
             L1_GAS_PRICE_ORACLE_ADDRESS,
             l1block::L1_GAS_PRICE_ORACLE_ADDRESS

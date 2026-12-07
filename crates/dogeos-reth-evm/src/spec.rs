@@ -1,5 +1,5 @@
+use dogeos_evm2::DogeOSSpecId as ScrollSpecId;
 use dogeos_hardforks::{DogeosHardfork, DogeosHardforks};
-use revm_scroll::ScrollSpecId;
 
 /// Maps the retained Feynman+ hardfork schedule to `revm-scroll` specification IDs.
 pub fn spec_id_at_timestamp_and_number(

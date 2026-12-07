@@ -66,30 +66,54 @@ The baseline command intentionally validates source identity and chain inputs
 only. The fixture command validates JSON structure and the byte manifest.
 Neither command treats Storage V1 bytes as a protocol oracle.
 
-## Reth v2.8.1 migration inputs
+## Historical A1 evidence: Reth v2.8.1 migration inputs
 
-The migration baseline for this repository is
-`304bef877139b24ce9713c84c67949913e090be0`. The execution dependency family is
+This section records the earlier A1 migration. Current selected pins and source
+provenance are recorded in [Phase B native evm2 migration](#phase-b-native-evm2-migration).
+The current `Cargo.lock` and dependency guard authenticate that Phase B graph.
+
+The A1 migration started from repository baseline
+`304bef877139b24ce9713c84c67949913e090be0`. Its execution dependency family was
 Reth v2.8.1 / REVM 43.0.3 / alloy-evm 0.39.0 / Alloy API 2.5.0 /
-primitives 1.6.1 / Reth registry crates 0.8.2. See `DEPENDENCY_AUDIT.md` for
-lockfile constraints and the qualification gates.
+primitives 1.6.1 / Reth registry crates 0.8.2. Its lockfile constraints and
+qualification gates were recorded in the A1 version of `DEPENDENCY_AUDIT.md`.
 
-The Reth compatibility stack is pinned at immutable remote revision
-`60a17131bc22aa78b0dccd654b96436834a4fe3c`; the DogeOS execution adapter is pinned
-at `77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock` and
-`scripts/verify-dependency-graph.sh` authenticate both exact sources. The frozen
-oracle, genesis and fixture inputs above are unchanged.
+The A1 Reth compatibility stack was pinned at immutable remote revision
+`60a17131bc22aa78b0dccd654b96436834a4fe3c`; its DogeOS execution adapter was pinned
+at `77a60901f189bce47d9dcc69df7d471293acdabf`. The A1 `Cargo.lock` and then-current
+`scripts/verify-dependency-graph.sh` authenticated those exact sources. That
+migration preserved the frozen oracle, genesis and fixture inputs above.
 
-The selected revision includes the five retained compatibility patch groups plus
+The selected A1 revision included five retained compatibility patch groups plus
 follow-up dependency security updates, source lint corrections and CI workflow
-gating. Its lockfile does not determine this consumer's resolution. The unchanged
-DA codec requires zstd 0.13.3; the node retains that version with updated
-zstd-safe/sys, leaving `RUSTSEC-2026-0391` unresolved. This migration retains the
-current dependency stack; broader remediation is deferred. See
-`DEPENDENCY_AUDIT.md` for the five remaining Reth dependency blockers and the
-separate node advisory. No DA/protocol change or security exception is included.
+gating. Its lockfile did not determine this consumer's resolution. The unchanged
+DA codec required zstd 0.13.3; the A1 node retained that version with updated
+zstd-safe/sys, leaving `RUSTSEC-2026-0391` unresolved. A1 deferred broader
+remediation and recorded five remaining Reth dependency blockers plus the separate
+node advisory. Those findings described A1; current remaining findings are listed
+in [the Phase B dependency audit](DEPENDENCY_AUDIT.md#remaining-security-qualification-blockers).
+A1 included no DA/protocol change or security exception.
 
-The Phase 0 spike historically used Reth v2.0.0
+The Phase 0 spike used Reth v2.0.0
 `eb4c15e5e36d8776d46629beae4c0a69af7ab04f` and evaluated DogeOS REVM
-`1b87ecf17af029ac2f39e8ad362f3503ff2f4583`; those historical revisions are not
-the selected v2.8.1 production graph.
+`1b87ecf17af029ac2f39e8ad362f3503ff2f4583`; those earlier revisions were not part
+of the selected A1 v2.8.1 production graph.
+
+## Phase B native evm2 migration
+
+The A1 node baseline is `d2682fcc6`, preserved as the external runtime oracle at
+`/Users/hhq/.codex/worktrees/reth-v281/runtime-corpus-ci-d2682fcc` with the seven
+original payloads in `node/payloads/1.json` through `7.json`. Existing historical
+oracle/fixture provenance above remains applicable; A1 passes are not Phase B
+passes, and no protocol/genesis fixture is rewritten for this migration.
+
+Phase B selects Reth v2.11.0 `b9abbcc1b982755baa9021e6874e2e58936ca65f`, evm2
+`66687c18b34d3bdbb899f5eb7605070615c03475` through the upstream DaniPopes redirect,
+and reth-core `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61`. The DogeOS Reth fork is pinned at
+`d0413bccbc0c08829ae42f4d9bc65d8ddddedb51`. The adapter is pinned at
+`bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` in
+`https://github.com/DogeOS69/dogeos-evm2.git`, based on A2 PR1. The provenance gate
+rejects temporary path overrides. See `DEPENDENCY_AUDIT.md` for real validation evidence
+and remaining security blockers. Engine wire versions, hardfork configuration and
+the DA encoder revision remain unchanged. Witness generation explicitly uses
+Legacy mode, including accepted writes and message-queue witness reads.

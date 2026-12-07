@@ -8,6 +8,8 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+evm2.workspace = true
+dogeos-evm2.workspace = true
 reth-trie-common.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
@@ -28,10 +30,10 @@ dogeos-rpc-types = { workspace = true, features = ["reth", "std"] }
 jsonrpsee.workspace = true
 reth-errors.workspace = true
 reth-chainspec = { workspace = true, features = ["std"] }
-reth-evm.workspace = true
+reth-evm = { workspace = true, features = ["witness"] }
+reth-execution-types.workspace = true
 reth-primitives-traits = { workspace = true, features = ["std"] }
 reth-rpc-convert.workspace = true
-reth-revm.workspace = true
 reth-rpc.workspace = true
 reth-rpc-eth-api.workspace = true
 reth-rpc-eth-types.workspace = true
@@ -39,8 +41,6 @@ reth-storage-api = { workspace = true, features = ["std"] }
 reth-tasks.workspace = true
 reth-transaction-pool.workspace = true
 reqwest.workspace = true
-revm.workspace = true
-revm-scroll.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

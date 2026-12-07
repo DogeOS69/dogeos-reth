@@ -6,13 +6,13 @@
 //!      bytecode.
 
 use alloy_primitives::{B256, b256, bytes};
-use revm::{
-    Database, DatabaseCommit,
+use alloy_primitives::{Bytes, U256};
+use dogeos_evm2::precompile::transfer::NATIVE_DOGE_TOKEN_ADDRESS;
+use evm2::{
+    AccountInfo, DatabaseError,
     bytecode::Bytecode,
-    primitives::{Bytes, U256},
-    state::{AccountInfo, EvmState},
+    evm::{CacheDB, DynDatabase, PendingState},
 };
-use revm_scroll::precompile::transfer::NATIVE_DOGE_TOKEN_ADDRESS;
 
 use crate::system_contracts::NATIVE_DOGE_TOKEN_TOTAL_SUPPLY_SLOT;
 
@@ -39,14 +39,14 @@ const TSUKI_NATIVE_DOGE_TOKEN_STORAGE: [(U256, U256); 1] = [(
 /// makes the transition compatible with mainnet genesis predeploys: if genesis already contains
 /// code at the same address, the migration is a no-op and does not overwrite it.
 ///
-/// Returns the committed state update. Database commit hooks observe the update directly.
-pub(crate) fn apply_tsuki_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
-where
-    DB: Database + DatabaseCommit,
-{
-    let old_info = db.basic(NATIVE_DOGE_TOKEN_ADDRESS)?.unwrap_or_default();
+/// Returns the committed state update. The block executor records this accepted update and emits its state hook.
+pub(crate) fn apply_tsuki_hard_fork<DB: DynDatabase>(
+    db: &mut CacheDB<DB>,
+) -> Result<PendingState, DatabaseError> {
+    let original_info = db.get_account(&NATIVE_DOGE_TOKEN_ADDRESS)?;
+    let old_info = original_info.clone().unwrap_or_default();
     if old_info.nonce != 0 || !old_info.is_empty_code_hash() {
-        return Ok(EvmState::default());
+        return Ok(PendingState::default());
     }
 
     let bytecode = Bytecode::new_raw(TSUKI_NATIVE_DOGE_TOKEN_BYTECODE);
@@ -62,7 +62,7 @@ where
     super::commit_account_update(
         db,
         NATIVE_DOGE_TOKEN_ADDRESS,
-        old_info,
+        original_info,
         new_info,
         TSUKI_NATIVE_DOGE_TOKEN_STORAGE,
     )
@@ -71,258 +71,128 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ScrollEvmFactory, ScrollTransactionIntoTxEnv, TX_L1_FEE_PRECISION_U256};
-    use alloy_evm::{Evm, EvmEnv, EvmFactory};
-    use alloy_primitives::{Address, TxKind, address};
-    use revm::{
-        context::{
-            BlockEnv, CfgEnv, TxEnv,
-            result::{ExecutionResult, Output},
-        },
-        database::{
-            CacheDB, EmptyDB, State,
-            states::{StorageSlot, bundle_state::BundleRetention},
-        },
-        primitives::{U256, bytes},
-        state::{AccountInfo, Bytecode, EvmStorageSlot},
+    use crate::{
+        ScrollEvmFactory,
+        test_utils::{bundle, env, transaction},
     };
-    use revm_scroll::ScrollSpecId;
-
-    fn native_doge_token_tx(
-        caller: Address,
-        nonce: u64,
-        data: Bytes,
-    ) -> ScrollTransactionIntoTxEnv<TxEnv> {
-        ScrollTransactionIntoTxEnv::new(
-            TxEnv {
-                caller,
-                nonce,
-                kind: TxKind::Call(NATIVE_DOGE_TOKEN_ADDRESS),
-                gas_limit: 1_000_000,
-                data,
-                ..Default::default()
-            },
-            Some(Bytes::new()),
-            Some(TX_L1_FEE_PRECISION_U256),
-            Some(0),
-        )
-    }
+    use alloy_consensus::TxLegacy;
+    use alloy_primitives::{Address, TxKind, address, keccak256};
+    use dogeos_evm2::{DogeOSSpecId, DogeOSTypes};
+    use evm2::{evm::InMemoryDB, interpreter::InstrStop};
+    use reth_evm::Evm;
 
     fn transfer_calldata(recipient: Address, amount: U256) -> Bytes {
-        let mut calldata = Vec::with_capacity(68);
-        calldata.extend_from_slice(&[0xa9, 0x05, 0x9c, 0xbb]);
-        calldata.extend_from_slice(&[0; 12]);
-        calldata.extend_from_slice(recipient.as_slice());
-        calldata.extend_from_slice(&amount.to_be_bytes::<32>());
-        calldata.into()
-    }
-
-    fn assert_tsuki_state_update(state: &EvmState) {
-        let token = state.get(&NATIVE_DOGE_TOKEN_ADDRESS).unwrap();
-        assert!(token.is_touched());
-        assert_eq!(
-            token.storage.get(&U256::ZERO),
-            Some(&EvmStorageSlot::new_changed(
-                U256::ZERO,
-                TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY,
-                revm::state::TransactionId::ZERO
-            ))
-        );
+        let mut bytes = vec![0xa9, 0x05, 0x9c, 0xbb];
+        bytes.extend_from_slice(recipient.into_word().as_slice());
+        bytes.extend_from_slice(&amount.to_be_bytes::<32>());
+        bytes.into()
     }
 
     #[test]
     fn test_apply_tsuki_fork_inserts_native_doge_token() -> eyre::Result<()> {
-        let db = EmptyDB::new();
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
-
-        let committed_state = apply_tsuki_hard_fork(&mut state)?;
-        assert_tsuki_state_update(&committed_state);
-
-        state.merge_transitions(BundleRetention::Reverts);
-        let bundle = state.take_bundle();
-        let token = bundle.state.get(&NATIVE_DOGE_TOKEN_ADDRESS).unwrap();
-
-        let code_hash = TSUKI_NATIVE_DOGE_TOKEN_BYTECODE_HASH;
-        let bytecode = Bytecode::new_raw(TSUKI_NATIVE_DOGE_TOKEN_BYTECODE);
-        assert_eq!(bytecode.hash_slow(), code_hash);
-        let expected_info = AccountInfo {
-            nonce: 1,
-            balance: U256::ZERO,
-            code_hash,
-            code: Some(bytecode.clone()),
-            ..Default::default()
-        };
-
-        assert_eq!(token.info.as_ref().unwrap(), &expected_info);
+        let mut db = InMemoryDB::default();
+        let pending = apply_tsuki_hard_fork(&mut db)?;
+        let state = bundle(&pending);
+        let token = &state.state[&NATIVE_DOGE_TOKEN_ADDRESS];
+        assert_eq!(token.original_info, None);
+        let info = token.info.as_ref().unwrap();
+        assert_eq!(info.nonce, 1);
+        assert_eq!(info.code_hash, TSUKI_NATIVE_DOGE_TOKEN_BYTECODE_HASH);
+        assert_eq!(info.balance, U256::ZERO);
         assert_eq!(
-            token.storage.get(&U256::ZERO),
-            Some(&StorageSlot {
-                present_value: TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY,
-                ..Default::default()
-            })
+            token.storage[&U256::ZERO].present_value(),
+            TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY
         );
-
-        // check deployed contract
-        assert_eq!(bundle.contracts.get(&code_hash).unwrap(), &bytecode);
-
+        assert_eq!(
+            state.contracts[&info.code_hash].original_bytes(),
+            TSUKI_NATIVE_DOGE_TOKEN_BYTECODE
+        );
+        assert_eq!(keccak256(&TSUKI_NATIVE_DOGE_TOKEN_BYTECODE), info.code_hash);
         Ok(())
+    }
+
+    fn transfer(amount: U256) -> (evm2::TxResult<DogeOSTypes>, U256, U256) {
+        let sender = address!("0000000000000000000000000000000000001001");
+        let recipient = address!("0000000000000000000000000000000000001002");
+        let mut db = InMemoryDB::default();
+        db.insert_account_info(
+            &sender,
+            AccountInfo::default().with_balance(U256::from(1_000)),
+        );
+        apply_tsuki_hard_fork(&mut db).unwrap();
+        let mut evm = ScrollEvmFactory.create_evm(db, env(DogeOSSpecId::TSUKI));
+        let tx = transaction(
+            TxLegacy {
+                to: TxKind::Call(NATIVE_DOGE_TOKEN_ADDRESS),
+                gas_limit: 1_000_000,
+                input: transfer_calldata(recipient, amount),
+                ..Default::default()
+            },
+            sender,
+        );
+        let result = evm.transact_commit(&tx).unwrap();
+        let sender_balance = evm
+            .state_db_mut()
+            .get_account(&sender)
+            .unwrap()
+            .unwrap_or_default()
+            .balance;
+        let recipient_balance = evm
+            .state_db_mut()
+            .get_account(&recipient)
+            .unwrap()
+            .unwrap_or_default()
+            .balance;
+        (result, sender_balance, recipient_balance)
     }
 
     #[test]
     fn test_native_doge_token_transfer_uses_tsuki_precompile() -> eyre::Result<()> {
-        let sender = address!("0000000000000000000000000000000000001001");
-        let recipient = address!("0000000000000000000000000000000000001002");
-        let initial_balance = U256::from(1_000);
-        let transfer_amount = U256::from(250);
-
-        let mut state = State::builder()
-            .with_database(EmptyDB::new())
-            .with_bundle_update()
-            .build();
-        state.insert_account(
-            sender,
-            AccountInfo {
-                balance: initial_balance,
-                ..Default::default()
-            },
-        );
-        let committed_state = apply_tsuki_hard_fork(&mut state)?;
-        assert_tsuki_state_update(&committed_state);
-
-        let evm_env = EvmEnv::new(
-            CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-            BlockEnv::default(),
-        );
-        let evm_factory: ScrollEvmFactory = ScrollEvmFactory::default();
-        let mut evm = evm_factory.create_evm(&mut state, evm_env);
-        let result = evm.transact_commit(native_doge_token_tx(
-            sender,
-            0,
-            transfer_calldata(recipient, transfer_amount),
-        ))?;
-
-        match result {
-            ExecutionResult::Success {
-                output: Output::Call(output),
-                ..
-            } => assert_eq!(output.as_ref(), U256::from(1).to_be_bytes::<32>()),
-            result => panic!("NativeDogeToken transfer failed: {result:?}"),
-        }
-        assert_eq!(
-            evm.db_mut().basic(sender)?.unwrap_or_default().balance,
-            initial_balance - transfer_amount
-        );
-        assert_eq!(
-            evm.db_mut().basic(recipient)?.unwrap_or_default().balance,
-            transfer_amount
-        );
-
+        let (result, sender, recipient) = transfer(U256::from(300));
+        assert!(result.is_success());
+        assert_eq!(result.output.as_ref(), U256::ONE.to_be_bytes::<32>());
+        assert_eq!(sender, U256::from(700));
+        assert_eq!(recipient, U256::from(300));
         Ok(())
     }
 
     #[test]
     fn test_native_doge_token_transfer_reverts_for_insufficient_balance() -> eyre::Result<()> {
-        let sender = address!("0000000000000000000000000000000000001001");
-        let recipient = address!("0000000000000000000000000000000000001002");
-        let initial_balance = U256::from(1_000);
-
-        let mut state = State::builder()
-            .with_database(EmptyDB::new())
-            .with_bundle_update()
-            .build();
-        state.insert_account(
-            sender,
-            AccountInfo {
-                balance: initial_balance,
-                ..Default::default()
-            },
-        );
-        let committed_state = apply_tsuki_hard_fork(&mut state)?;
-        assert_tsuki_state_update(&committed_state);
-
-        let evm_env = EvmEnv::new(
-            CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-            BlockEnv::default(),
-        );
-        let evm_factory: ScrollEvmFactory = ScrollEvmFactory::default();
-        let mut evm = evm_factory.create_evm(&mut state, evm_env);
-        let result = evm.transact_commit(native_doge_token_tx(
-            sender,
-            0,
-            transfer_calldata(recipient, initial_balance + U256::from(1)),
-        ))?;
-
-        assert!(
-            matches!(&result, ExecutionResult::Revert { .. }),
-            "expected insufficient-balance transfer to revert, got {result:?}"
-        );
-        assert_eq!(
-            evm.db_mut().basic(sender)?.unwrap_or_default().balance,
-            initial_balance
-        );
-        assert_eq!(
-            evm.db_mut().basic(recipient)?.unwrap_or_default().balance,
-            U256::ZERO
-        );
-
+        let (result, sender, recipient) = transfer(U256::from(1_001));
+        assert_eq!(result.stop, InstrStop::Revert);
+        assert_eq!(sender, U256::from(1_000));
+        assert_eq!(recipient, U256::ZERO);
         Ok(())
     }
 
     #[test]
     fn test_apply_tsuki_fork_does_not_overwrite_existing_predeploy() -> eyre::Result<()> {
-        let bytecode = Bytecode::new_raw(bytes!("00"));
-        let predeploy_info = AccountInfo {
-            code_hash: bytecode.hash_slow(),
-            code: Some(bytecode),
-            ..Default::default()
-        };
-
-        let mut db = CacheDB::new(EmptyDB::default());
-        db.insert_account_info(NATIVE_DOGE_TOKEN_ADDRESS, predeploy_info);
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
-
-        let committed_state = apply_tsuki_hard_fork(&mut state)?;
-        assert!(committed_state.is_empty());
-
-        state.merge_transitions(BundleRetention::Reverts);
-        let bundle = state.take_bundle();
-
-        assert_eq!(bundle.state.get(&NATIVE_DOGE_TOKEN_ADDRESS), None);
-
+        let mut db = InMemoryDB::default();
+        let code = Bytecode::new_raw(bytes!("00"));
+        let hash = code.hash_slow();
+        db.insert_account_info(
+            &NATIVE_DOGE_TOKEN_ADDRESS,
+            AccountInfo::default().with_code(code),
+        );
+        let pending = apply_tsuki_hard_fork(&mut db)?;
+        assert!(pending.is_empty());
+        assert!(bundle(&pending).state.is_empty());
+        assert_eq!(
+            db.get_account(&NATIVE_DOGE_TOKEN_ADDRESS)?
+                .unwrap()
+                .code_hash,
+            hash
+        );
         Ok(())
     }
 
     #[test]
     fn test_apply_tsuki_fork_does_not_run_twice() -> eyre::Result<()> {
-        let bytecode = Bytecode::new_raw(TSUKI_NATIVE_DOGE_TOKEN_BYTECODE);
-        let token_info = AccountInfo {
-            nonce: 1,
-            code_hash: bytecode.hash_slow(),
-            code: Some(bytecode),
-            ..Default::default()
-        };
-
-        let mut db = CacheDB::new(EmptyDB::default());
-        db.insert_account_info(NATIVE_DOGE_TOKEN_ADDRESS, token_info);
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
-
-        let committed_state = apply_tsuki_hard_fork(&mut state)?;
-        assert!(committed_state.is_empty());
-
-        state.merge_transitions(BundleRetention::Reverts);
-        let bundle = state.take_bundle();
-
-        assert_eq!(bundle.state.get(&NATIVE_DOGE_TOKEN_ADDRESS), None);
-
+        let mut db = InMemoryDB::default();
+        assert!(!apply_tsuki_hard_fork(&mut db)?.is_empty());
+        let pending = apply_tsuki_hard_fork(&mut db)?;
+        assert!(pending.is_empty());
+        assert!(bundle(&pending).state.is_empty());
         Ok(())
     }
 }

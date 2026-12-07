@@ -7,9 +7,10 @@ use dogeos_hardforks::DogeosHardforks;
 use dogeos_reth_evm::LoadMessageQueueWitnessState;
 use jsonrpsee::{RpcModule, types::ErrorObjectOwned};
 use reth_chainspec::ChainSpecProvider;
+use reth_evm::witness::ExecutionWitnessRecord;
 use reth_evm::{ConfigureEvm, execute::Executor};
+use reth_execution_types::BundleSource;
 use reth_primitives_traits::RecoveredBlock;
-use reth_revm::witness::ExecutionWitnessRecord;
 use reth_rpc::DebugApi;
 use reth_rpc_eth_api::{RpcNodeCore, helpers::TraceExt};
 use reth_rpc_eth_types::EthApiError;
@@ -107,15 +108,23 @@ where
                 executor
                     .execute_one(&block)
                     .map_err(|error| EthApiError::Internal(error.into()))?;
-                let mut state = executor.into_state();
+                let output = executor.into_state();
+                // Legacy witnesses include accepted writes as well as database reads.
+                db.commit_source(&BundleSource(&output));
+                let mut state = db;
                 state
                     .load_message_queue_witness_state(include_next_message_index)
                     .map_err(EthApiError::from)?;
 
-                let lowest_block_number = state.block_hashes.lowest().map(|(number, _)| number);
+                let lowest_block_number = state
+                    .cache
+                    .block_hashes
+                    .keys()
+                    .map(|number| number.saturating_to::<u64>())
+                    .min();
                 let witness = ExecutionWitnessRecord::new(&state)
                     .into_execution_witness_without_headers::<reth_storage_api::StateProviderBox>(
-                        &state.database.database,
+                        &state.db.inner().0.0,
                         reth_trie_common::ExecutionWitnessMode::Legacy,
                     )
                     .map_err(EthApiError::from)?;

@@ -1,11 +1,9 @@
-use super::FromRecoveredTx;
 use crate::ScrollTransactionIntoTxEnv;
 use alloy_consensus::transaction::Recovered;
-use alloy_eips::{Encodable2718, Typed2718};
-use alloy_evm::{RecoveredTx, ToTxEnv};
-use alloy_primitives::{Address, Bytes, TxKind, U256};
-use dogeos_protocol_types::{ScrollTxEnvelope, TxL1Message};
-use revm::context::TxEnv;
+use alloy_eips::{Encodable2718, Typed2718, eip2718::WithEncoded};
+use alloy_primitives::{Address, Bytes, U256};
+use dogeos_protocol_types::ScrollTxEnvelope;
+use reth_evm::{ExecutableTxParts, FromTxWithEncoded, RecoveredTx};
 pub use zstd_compression::{compute_compressed_size, compute_compression_ratio};
 
 #[cfg(feature = "zstd_compression")]
@@ -13,8 +11,8 @@ mod zstd_compression {
     use super::*;
     use std::io::Write;
 
+    use dogeos_evm2::l1block::TX_L1_FEE_PRECISION_U256;
     use encoder_standard::{N_BLOCK_SIZE_TARGET, init_zstd_encoder};
-    use revm_scroll::l1block::TX_L1_FEE_PRECISION_U256;
 
     /// Computes the compressed size for the provided bytes.
     ///
@@ -147,33 +145,26 @@ where
     }
 }
 
-impl<T, TxEnv: FromTxWithCompressionInfo<T>> ToTxEnv<TxEnv> for WithCompressionInfo<Recovered<T>> {
-    fn to_tx_env(&self) -> TxEnv {
-        let recovered = &self.value;
-        TxEnv::from_tx_with_compression_info(
-            recovered.inner(),
-            recovered.signer(),
+impl<'a, Tx, T: RecoveredTx<Tx>> ExecutableTxParts<Recovered<ScrollTransactionIntoTxEnv>, Tx>
+    for &'a WithCompressionInfo<T>
+where
+    ScrollTransactionIntoTxEnv: FromTxWithCompressionInfo<Tx>,
+{
+    type Recovered = &'a WithCompressionInfo<T>;
+    fn into_parts(self) -> (Recovered<ScrollTransactionIntoTxEnv>, Self::Recovered) {
+        let sender = *self.value.signer();
+        let tx = ScrollTransactionIntoTxEnv::from_tx_with_compression_info(
+            self.value.tx(),
+            sender,
             self.encoded_bytes.clone(),
             Some(self.compression_ratio),
             Some(self.compressed_size),
-        )
+        );
+        (Recovered::new_unchecked(tx, sender), self)
     }
 }
 
-impl<T, TxEnv: FromTxWithCompressionInfo<T>> ToTxEnv<TxEnv> for WithCompressionInfo<&Recovered<T>> {
-    fn to_tx_env(&self) -> TxEnv {
-        let recovered = &self.value;
-        TxEnv::from_tx_with_compression_info(
-            recovered.inner(),
-            *recovered.signer(),
-            self.encoded_bytes.clone(),
-            Some(self.compression_ratio),
-            Some(self.compressed_size),
-        )
-    }
-}
-
-impl FromTxWithCompressionInfo<ScrollTxEnvelope> for ScrollTransactionIntoTxEnv<TxEnv> {
+impl FromTxWithCompressionInfo<ScrollTxEnvelope> for ScrollTransactionIntoTxEnv {
     fn from_tx_with_compression_info(
         tx: &ScrollTxEnvelope,
         caller: Address,
@@ -181,40 +172,15 @@ impl FromTxWithCompressionInfo<ScrollTxEnvelope> for ScrollTransactionIntoTxEnv<
         compression_ratio: Option<U256>,
         compressed_size: Option<usize>,
     ) -> Self {
-        let base = match &tx {
-            ScrollTxEnvelope::Legacy(tx) => TxEnv::from_recovered_tx(tx.tx(), caller),
-            ScrollTxEnvelope::Eip2930(tx) => TxEnv::from_recovered_tx(tx.tx(), caller),
-            ScrollTxEnvelope::Eip1559(tx) => TxEnv::from_recovered_tx(tx.tx(), caller),
-            ScrollTxEnvelope::Eip7702(tx) => TxEnv::from_recovered_tx(tx.tx(), caller),
-            ScrollTxEnvelope::L1Message(tx) => {
-                let TxL1Message {
-                    to,
-                    value,
-                    gas_limit,
-                    input,
-                    queue_index: _,
-                    sender: _,
-                } = &**tx;
-                TxEnv {
-                    tx_type: tx.ty(),
-                    caller,
-                    gas_limit: *gas_limit,
-                    kind: TxKind::Call(*to),
-                    value: *value,
-                    data: input.clone(),
-                    gas_price: 0,
-                    gas_priority_fee: None,
-                    chain_id: None,
-                    nonce: 0,
-                    access_list: Default::default(),
-                    blob_hashes: Default::default(),
-                    max_fee_per_blob_gas: Default::default(),
-                    authorization_list: Default::default(),
-                }
-            }
-        };
-
-        Self::new(base, Some(encoded), compression_ratio, compressed_size)
+        let mut transaction = Self::from_tx_with_encoded(WithEncoded::new(
+            encoded,
+            Recovered::new_unchecked(tx.clone(), caller),
+        ));
+        if tx.ty() != dogeos_protocol_types::L1_MESSAGE_TRANSACTION_TYPE {
+            transaction.l1_fee.compression_ratio = compression_ratio;
+            transaction.l1_fee.compressed_size = compressed_size;
+        }
+        transaction
     }
 }
 

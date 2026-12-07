@@ -1,10 +1,10 @@
 //! `GalileoV2` transition inherited by DogeOS.
 
-use revm::{
-    Database, DatabaseCommit,
+use alloy_primitives::{Bytes, U256, bytes};
+use evm2::{
+    AccountInfo, DatabaseError,
     bytecode::Bytecode,
-    primitives::{Bytes, U256, bytes},
-    state::{AccountInfo, EvmState},
+    evm::{CacheDB, DynDatabase, PendingState},
 };
 
 // Import L1GasPriceOracle address and slots.
@@ -39,32 +39,29 @@ const GALILEO_V2_L1_GAS_PRICE_ORACLE_STORAGE: [(U256, U256); 1] =
 ///    - Updates the L1 oracle contract bytecode.
 ///    - Sets the `isGalileo` slot to 1 (true).
 ///
-/// Returns the committed state update. Database commit hooks observe the update directly.
-pub(crate) fn apply_galileo_v2_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
-where
-    DB: Database + DatabaseCommit,
-{
+/// Returns the committed state update. The block executor records this accepted update and emits its state hook.
+pub(crate) fn apply_galileo_v2_hard_fork<DB: DynDatabase>(
+    db: &mut CacheDB<DB>,
+) -> Result<PendingState, DatabaseError> {
+    let old_oracle_info = db.get_account(&L1_GAS_PRICE_ORACLE_ADDRESS)?;
     // No-op if already applied.
     // Note: This requires a storage read for every block after `GalileoV2`, and it means this
     // read needs to be included in the execution witness. Unfortunately, there is no
     // other reliable way to apply the change only at the transition block, since
     // `ScrollBlockExecutor` does not have access to the parent timestamp.
-    if db.storage(L1_GAS_PRICE_ORACLE_ADDRESS, GPO_IS_GALILEO_SLOT)? == IS_GALILEO {
-        return Ok(EvmState::default());
+    if db.get_storage(&L1_GAS_PRICE_ORACLE_ADDRESS, &GPO_IS_GALILEO_SLOT)? == IS_GALILEO {
+        return Ok(PendingState::default());
     }
 
     // compute the code hash
     let bytecode = Bytecode::new_raw(GALILEO_V2_L1_GAS_PRICE_ORACLE_BYTECODE);
     let code_hash = bytecode.hash_slow();
 
-    // get the old oracle account info
-    let old_oracle_info = db.basic(L1_GAS_PRICE_ORACLE_ADDRESS)?.unwrap_or_default();
-
     // init new oracle account information
     let new_oracle_info = AccountInfo {
         code_hash,
         code: Some(bytecode),
-        ..old_oracle_info.clone()
+        ..old_oracle_info.clone().unwrap_or_default()
     };
 
     super::commit_account_update(
@@ -79,26 +76,21 @@ where
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::test_utils::{bundle, seed};
     use crate::transitions::feynman::FEYNMAN_L1_GAS_PRICE_ORACLE_BYTECODE;
-    use revm::{
-        Database,
-        database::{
-            CacheDB, EmptyDB, State,
-            states::{StorageSlot, bundle_state::BundleRetention, plain_account::PlainStorage},
-        },
-        primitives::{U256, b256, keccak256},
-        state::{AccountInfo, Bytecode, EvmStorageSlot},
+    use alloy_primitives::{b256, keccak256};
+    use dogeos_chainspec::DOGEOS_MAINNET;
+    use evm2::{
+        block::bundle_state::StorageSlot,
+        evm::{CacheDB, DynDatabase, EmptyDB},
     };
     use std::str::FromStr;
 
     #[test]
     fn test_apply_galileo_v2_fork() -> eyre::Result<()> {
         // init state
-        let db = EmptyDB::new();
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
+        let db = EmptyDB::default();
+        let mut state = CacheDB::new(db);
 
         // oracle pre fork state
         let bytecode_pre_fork = Bytecode::new_raw(FEYNMAN_L1_GAS_PRICE_ORACLE_BYTECODE);
@@ -107,7 +99,7 @@ mod tests {
             code: Some(bytecode_pre_fork),
             ..Default::default()
         };
-        let oracle_storage_pre_fork = PlainStorage::from_iter([
+        let oracle_storage_pre_fork = Vec::from_iter([
             (
                 GPO_OWNER_SLOT,
                 U256::from_str("0x13d24a7ff6f5ec5ff0e9c40fc3b8c9c01c65437b")?,
@@ -127,7 +119,8 @@ mod tests {
             (GPO_PENALTY_FACTOR_SLOT, U256::from(1_000_000_000)),
             (GPO_IS_FEYNMAN_SLOT, U256::from(1)),
         ]);
-        state.insert_account_with_storage(
+        seed(
+            &mut state,
             L1_GAS_PRICE_ORACLE_ADDRESS,
             oracle_pre_fork.clone(),
             oracle_storage_pre_fork.clone(),
@@ -135,22 +128,25 @@ mod tests {
 
         // apply GalileoV2 fork
         let committed_state = apply_galileo_v2_hard_fork(&mut state)?;
-        let committed_oracle = committed_state.get(&L1_GAS_PRICE_ORACLE_ADDRESS).unwrap();
-        assert!(committed_oracle.is_touched());
+        let committed_oracle = committed_state
+            .changes()
+            .account_changes_for(&L1_GAS_PRICE_ORACLE_ADDRESS)
+            .unwrap();
+        assert!(committed_oracle.is_changed());
         for (slot, present_value) in GALILEO_V2_L1_GAS_PRICE_ORACLE_STORAGE {
             assert_eq!(
-                committed_oracle.storage.get(&slot),
-                Some(&EvmStorageSlot::new_changed(
-                    U256::ZERO,
-                    present_value,
-                    revm::state::TransactionId::ZERO
-                ))
+                committed_oracle
+                    .storage
+                    .changed_slots()
+                    .find(|(key, _)| **key == slot)
+                    .map(|(_, value)| (value.original, value.current)),
+                Some((U256::ZERO, present_value))
             );
         }
 
         // merge transitions
-        state.merge_transitions(BundleRetention::Reverts);
-        let bundle = state.take_bundle();
+
+        let bundle = bundle(&committed_state);
 
         // check oracle account info
         let oracle = bundle
@@ -166,8 +162,20 @@ mod tests {
             ..Default::default()
         };
 
-        assert_eq!(oracle.original_info.unwrap(), oracle_pre_fork);
-        assert_eq!(oracle.info.unwrap(), expected_oracle_info);
+        assert_eq!(
+            oracle.original_info.unwrap(),
+            AccountInfo {
+                code: None,
+                ..oracle_pre_fork.clone()
+            }
+        );
+        assert_eq!(
+            oracle.info.unwrap(),
+            AccountInfo {
+                code: None,
+                ..expected_oracle_info.clone()
+            }
+        );
 
         // check oracle storage changeset
         let mut storage = oracle
@@ -191,7 +199,10 @@ mod tests {
 
         // check oracle original storage
         for (slot, value) in oracle_storage_pre_fork {
-            assert_eq!(state.storage(L1_GAS_PRICE_ORACLE_ADDRESS, slot)?, value)
+            assert_eq!(
+                state.get_storage(&L1_GAS_PRICE_ORACLE_ADDRESS, &slot)?,
+                value
+            )
         }
 
         // check deployed contract
@@ -218,8 +229,6 @@ mod tests {
     #[test]
     fn mainnet_genesis_oracle_matches_release_build_and_skips_galileo_v2_transition()
     -> eyre::Result<()> {
-        use dogeos_chainspec::DOGEOS_MAINNET;
-
         let genesis_oracle = DOGEOS_MAINNET
             .genesis()
             .alloc
@@ -234,11 +243,9 @@ mod tests {
         );
 
         let code = Bytecode::new_raw(genesis_code);
-        let mut state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
-        state.insert_account_with_storage(
+        let mut state = CacheDB::new(EmptyDB::default());
+        seed(
+            &mut state,
             L1_GAS_PRICE_ORACLE_ADDRESS,
             AccountInfo {
                 balance: genesis_oracle.balance,
@@ -250,24 +257,27 @@ mod tests {
             genesis_oracle
                 .storage_slots()
                 .map(|(slot, value)| (slot.into(), value))
-                .collect(),
+                .collect::<Vec<_>>(),
         );
 
         assert_eq!(
-            state.storage(L1_GAS_PRICE_ORACLE_ADDRESS, GPO_IS_GALILEO_SLOT)?,
+            state.get_storage(&L1_GAS_PRICE_ORACLE_ADDRESS, &GPO_IS_GALILEO_SLOT)?,
             IS_GALILEO
         );
-        assert!(apply_galileo_v2_hard_fork(&mut state)?.is_empty());
+        let committed_state = apply_galileo_v2_hard_fork(&mut state)?;
+        assert!(committed_state.is_empty());
         assert_eq!(
             state
-                .basic(L1_GAS_PRICE_ORACLE_ADDRESS)?
+                .get_account(&L1_GAS_PRICE_ORACLE_ADDRESS)?
                 .expect("oracle account")
                 .code_hash,
             genesis_code_hash
         );
-        state.merge_transitions(BundleRetention::Reverts);
+
         assert_eq!(
-            state.take_bundle().state.get(&L1_GAS_PRICE_ORACLE_ADDRESS),
+            bundle(&committed_state)
+                .state
+                .get(&L1_GAS_PRICE_ORACLE_ADDRESS),
             None
         );
 
@@ -284,7 +294,7 @@ mod tests {
             ..Default::default()
         };
 
-        let oracle_storage = PlainStorage::from_iter([
+        let oracle_storage = Vec::from_iter([
             (
                 GPO_OWNER_SLOT,
                 U256::from_str("0x13d24a7ff6f5ec5ff0e9c40fc3b8c9c01c65437b")?,
@@ -310,28 +320,24 @@ mod tests {
         // we write to db directly to make sure we do not have account storage in cache
         let mut db = CacheDB::new(EmptyDB::default());
 
-        db.insert_account_info(L1_GAS_PRICE_ORACLE_ADDRESS, oracle_account);
+        db.insert_account_info(&L1_GAS_PRICE_ORACLE_ADDRESS, oracle_account);
 
         for (slot, value) in oracle_storage {
-            db.insert_account_storage(L1_GAS_PRICE_ORACLE_ADDRESS, slot, value)
-                .unwrap();
+            db.insert_account_storage(&L1_GAS_PRICE_ORACLE_ADDRESS, &slot, &value);
         }
 
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
+        let mut state = CacheDB::new(db);
 
         // make sure account is in cache
-        state.load_cache_account(L1_GAS_PRICE_ORACLE_ADDRESS)?;
+        state.get_account(&L1_GAS_PRICE_ORACLE_ADDRESS)?;
 
         // apply GalileoV2 fork
         let committed_state = apply_galileo_v2_hard_fork(&mut state)?;
         assert!(committed_state.is_empty());
 
         // merge transitions
-        state.merge_transitions(BundleRetention::Reverts);
-        let bundle = state.take_bundle();
+
+        let bundle = bundle(&committed_state);
 
         // isGalileo is already set, apply_galileo_v2_hard_fork should be a no-op
         assert_eq!(bundle.state.get(&L1_GAS_PRICE_ORACLE_ADDRESS), None);

@@ -1,8 +1,8 @@
 use crate::{ScrollTxCompressionInfo, spec_id_at_timestamp_and_number};
-use alloy_evm::block::BlockExecutionError;
 use alloy_primitives::U256;
+use dogeos_evm2::l1block::L1BlockInfo;
 use dogeos_hardforks::DogeosHardforks;
-use revm_scroll::l1block::L1BlockInfo;
+use reth_evm::BlockExecutionError;
 
 /// Reth-facing L1 data-fee calculation for `revm-scroll` block information.
 pub trait RethL1BlockInfo {

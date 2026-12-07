@@ -327,6 +327,7 @@ mod tests {
     use dogeos_chainspec::{
         DOGEOS_CHIKYU, DOGEOS_DEV, DOGEOS_MAINNET, DogeosChainSpec, DogeosChainSpecBuilder,
     };
+    use dogeos_evm2::DogeOSSpecId;
     use dogeos_hardforks::{DogeosHardfork, ForkCondition};
     use dogeos_reth_evm::ScrollEvmConfig;
     use dogeos_reth_primitives::{DogeosBlock, DogeosPrimitives, ScrollTransactionSigned};
@@ -352,7 +353,6 @@ mod tests {
         validate::EthTransactionValidatorBuilder,
     };
     use reth_trie_common::KeccakKeyHasher;
-    use revm_scroll::ScrollSpecId;
     use std::{collections::BTreeMap, sync::Arc, time::Duration};
 
     type NativeProvider = BlockchainProvider<
@@ -366,7 +366,7 @@ mod tests {
         DogeosTransactionValidator<MockProvider, DogeosPooledTransaction, ScrollEvmConfig>;
 
     fn oracle_account(chain_spec: &DogeosChainSpec, l1_base_fee: U256) -> ExtendedAccount {
-        use revm_scroll::l1block::{
+        use dogeos_evm2::l1block::{
             L1_BASE_FEE_SLOT, L1_COMMIT_SCALAR_SLOT, L1_GAS_PRICE_ORACLE_ADDRESS,
         };
 
@@ -400,7 +400,7 @@ mod tests {
     }
 
     fn mock_provider(chain_spec: Arc<DogeosChainSpec>, sender: Address) -> MockProvider {
-        use revm_scroll::l1block::L1_GAS_PRICE_ORACLE_ADDRESS;
+        use dogeos_evm2::l1block::L1_GAS_PRICE_ORACLE_ADDRESS;
 
         let provider = MockEthProvider::<DogeosPrimitives>::new()
             .with_chain_spec(chain_spec.as_ref().clone())
@@ -431,7 +431,7 @@ mod tests {
         timestamp: u64,
         l1_base_fee: U256,
     ) -> CanonStateNotification<DogeosPrimitives> {
-        use revm_scroll::l1block::L1_GAS_PRICE_ORACLE_ADDRESS;
+        use dogeos_evm2::l1block::L1_GAS_PRICE_ORACLE_ADDRESS;
 
         provider.add_account(
             L1_GAS_PRICE_ORACLE_ADDRESS,
@@ -1041,7 +1041,7 @@ mod tests {
         assert_pool_matches_execution_transaction_rules(
             &DOGEOS_CHIKYU,
             DogeosChainSpecBuilder::dogeos_chikyu(),
-            ScrollSpecId::FEYNMAN,
+            DogeOSSpecId::FEYNMAN,
         );
     }
 
@@ -1051,7 +1051,7 @@ mod tests {
         assert_pool_matches_execution_transaction_rules(
             &DOGEOS_MAINNET,
             DogeosChainSpecBuilder::dogeos_mainnet(),
-            ScrollSpecId::TSUKI_V2,
+            DogeOSSpecId::TSUKI_V2,
         );
     }
 
@@ -1062,13 +1062,13 @@ mod tests {
     fn assert_pool_matches_execution_transaction_rules(
         base: &DogeosChainSpec,
         builder: DogeosChainSpecBuilder,
-        spec: ScrollSpecId,
+        spec: DogeOSSpecId,
     ) {
         use alloy_consensus::TxEip7702;
         use alloy_eips::eip7702::{Authorization, SignedAuthorization};
+        use evm2::bytecode::Bytecode;
         use reth_chainspec::EthereumHardforks;
         use reth_transaction_pool::error::Eip7702PoolTransactionError;
-        use revm::bytecode::Bytecode;
 
         let sender = Address::repeat_byte(0x23);
         let delegated_sender = Address::repeat_byte(0x24);
@@ -1266,7 +1266,7 @@ mod tests {
 
         // EIP-7825 gas-limit cap: applied by execution from Tsuki, and by the pool through the
         // same EVM configuration. Before Tsuki neither side caps a transaction's gas limit.
-        let cap = revm::primitives::eip7825::TX_GAS_LIMIT_CAP;
+        let cap = dogeos_evm2::gas::TSUKI_TX_GAS_LIMIT_CAP;
         let with_gas_limit = |gas_limit, hash_byte| {
             pooled(
                 Signed::new_unchecked(
@@ -1289,7 +1289,7 @@ mod tests {
         assert!(execute(with_gas_limit(cap, 0x41)).is_ok());
         let outcome = validate(with_gas_limit(cap + 1, 0x42));
         let executed = execute(with_gas_limit(cap + 1, 0x43));
-        if spec.is_enabled_in(ScrollSpecId::TSUKI) {
+        if spec.enables(DogeOSSpecId::TSUKI) {
             assert!(
                 matches!(
                     outcome.as_invalid(),
@@ -1314,7 +1314,7 @@ mod tests {
         }
 
         // EIP-3860 initcode limit, from the Shanghai baseline on both sides.
-        let max_initcode = revm::primitives::eip3860::MAX_INITCODE_SIZE;
+        let max_initcode = evm2::constants::MAX_INITCODE_SIZE;
         let create = |initcode_len, hash_byte| {
             pooled(
                 Signed::new_unchecked(
@@ -1353,10 +1353,11 @@ mod tests {
 
     #[test]
     fn restart_hydrates_persisted_native_v2_head_before_next_callback() {
-        use revm::{database::BundleState, state::AccountInfo};
-        use revm_scroll::l1block::{
+        use dogeos_evm2::l1block::{
             L1_BASE_FEE_SLOT, L1_COMMIT_SCALAR_SLOT, L1_GAS_PRICE_ORACLE_ADDRESS,
         };
+        use evm2::evm::AccountInfo;
+        use reth_trie_common::bundle_state::BundleState;
 
         let sender = Address::repeat_byte(0x31);
         let mut genesis = DOGEOS_CHIKYU.genesis().clone();

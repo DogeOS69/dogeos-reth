@@ -1,1 +1,5 @@
 /target/
+/target-node/
+/target-evm/
+/target-node-*.log
+/target-node-metadata.json

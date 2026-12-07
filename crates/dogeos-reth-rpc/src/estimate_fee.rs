@@ -1,15 +1,20 @@
 use crate::DogeosPriorityFeeApi;
 use alloy_consensus::SignableTransaction;
 use alloy_eips::{BlockId, eip2718::Encodable2718};
-use alloy_primitives::{Address, Signature, TxKind, U64, U256, keccak256};
+use alloy_primitives::{Signature, TxKind, U64, U256, keccak256};
 use alloy_rpc_types_eth::{
     TransactionRequest,
     state::{AccountOverride, EvmOverrides, StateOverride},
 };
 use dogeos_chainspec::DogeosChainSpec;
+use dogeos_evm2::{
+    DogeOSSpecId,
+    l1block::{L1BlockInfo, L1FeeError},
+};
 use dogeos_protocol_types::{ScrollTxEnvelope, ScrollTypedTransaction};
 use dogeos_reth_evm::{
-    ScrollBaseFeeProvider, ScrollTransactionIntoTxEnv, spec_id_at_timestamp_and_number,
+    ScrollBaseFeeProvider, compute_compressed_size, compute_compression_ratio,
+    spec_id_at_timestamp_and_number,
 };
 use dogeos_rpc_types::ScrollTransactionRequest;
 use jsonrpsee::{
@@ -18,8 +23,8 @@ use jsonrpsee::{
 };
 use reth_chainspec::ChainSpecProvider;
 use reth_errors::RethError;
-use reth_evm::FromTxWithEncoded;
-use reth_revm::database::StateProviderDatabase;
+use reth_evm::EvmEnv;
+use reth_evm::database::StateProviderDatabase;
 use reth_rpc_eth_api::FromEthApiError;
 use reth_rpc_eth_api::{
     EthApiTypes, RpcNodeCoreExt,
@@ -28,11 +33,6 @@ use reth_rpc_eth_api::{
 use reth_rpc_eth_types::EthApiError;
 use reth_storage_api::{BlockReaderIdExt, StateProviderFactory};
 use reth_transaction_pool::TransactionPool;
-use revm::context::{Block, TxEnv};
-use revm_scroll::{
-    ScrollSpecId, ScrollTransaction,
-    l1block::{L1BlockInfo, L1FeeError},
-};
 use serde::Serialize;
 
 /// Margin added to the L1 data fee for the oracle price moving between quote and inclusion.
@@ -129,9 +129,9 @@ where
         let pending = block.is_pending();
         let block = if pending { BlockId::latest() } else { block };
         let (evm_env, state_block) = eth.evm_env_at(block).await.map_err(Into::into)?;
-        let chain_id = evm_env.cfg_env.chain_id;
-        let timestamp = evm_env.block_env.timestamp().saturating_to::<u64>();
-        let number = evm_env.block_env.number().saturating_to::<u64>();
+        let chain_id = evm_env.chain_id();
+        let timestamp = evm_env.block_env().timestamp.saturating_to::<u64>();
+        let number = evm_env.block_env().number.saturating_to::<u64>();
         let (request, base_fee, max_fee, tip, spec, l1_block_info) = eth
             .spawn_blocking_io_fut(async move |eth| {
                 let state = eth.state_at_block_id(state_block).await?;
@@ -290,25 +290,17 @@ fn fill_fees(
 /// environment conversion supplies the encoded bytes and compression inputs.
 fn l1_data_fee(
     l1_block_info: &L1BlockInfo,
-    spec: ScrollSpecId,
+    spec: DogeOSSpecId,
     transaction: &ScrollTxEnvelope,
 ) -> Result<U256, L1FeeError> {
-    let ScrollTransaction {
-        rlp_bytes,
-        compression_ratio,
-        compressed_size,
-        ..
-    } = ScrollTransactionIntoTxEnv::<TxEnv>::from_encoded_tx(
-        transaction,
-        Address::ZERO,
-        transaction.encoded_2718().into(),
-    )
-    .into();
+    let encoded = transaction.encoded_2718();
     l1_block_info.try_calculate_tx_l1_cost(
-        &rlp_bytes.unwrap_or_default(),
+        &encoded,
         spec,
-        compression_ratio,
-        compressed_size,
+        Some(compute_compression_ratio(
+            alloy_consensus::Transaction::input(transaction),
+        )),
+        Some(compute_compressed_size(&encoded)),
     )
 }
 
@@ -354,6 +346,7 @@ mod tests {
     use super::*;
     use alloy_consensus::{TxEip1559, TxEip2930, TxEip7702, TxLegacy};
     use alloy_eips::{eip2930::AccessListItem, eip7702::Authorization};
+    use alloy_primitives::Address;
     use alloy_primitives::Bytes;
 
     fn noise(seed: u64, len: usize) -> Vec<u8> {
@@ -459,13 +452,7 @@ mod tests {
     }
 
     fn compressed_size(transaction: &ScrollTxEnvelope) -> usize {
-        ScrollTransaction::from(ScrollTransactionIntoTxEnv::<TxEnv>::from_encoded_tx(
-            transaction,
-            Address::ZERO,
-            transaction.encoded_2718().into(),
-        ))
-        .compressed_size
-        .unwrap()
+        compute_compressed_size(&transaction.encoded_2718())
     }
 
     #[test]

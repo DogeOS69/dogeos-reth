@@ -14,12 +14,12 @@
 //! synced from genesis, since replaying its history needs the swap; it stays as fork history,
 //! like the Feynman and Tsuki transitions.
 
+use alloy_primitives::Bytes;
 use alloy_primitives::{B256, b256, bytes};
-use revm::{
-    Database, DatabaseCommit,
+use evm2::{
+    AccountInfo, DatabaseError,
     bytecode::Bytecode,
-    primitives::Bytes,
-    state::{AccountInfo, EvmState},
+    evm::{CacheDB, DynDatabase, PendingState},
 };
 
 use crate::system_contracts::L2_MESSAGE_QUEUE_ADDRESS;
@@ -44,19 +44,18 @@ const HASH_CHAIN_QUEUE_BYTECODE_HASH: B256 =
 /// later block and on networks whose genesis already holds the hash-chain queue (mainnet). Balance,
 /// nonce and storage are kept.
 ///
-/// Returns the committed state update. Database commit hooks observe the update directly.
-pub(crate) fn apply_tsuki_v2_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
-where
-    DB: Database + DatabaseCommit,
-{
+/// Returns the committed state update. The block executor records this accepted update and emits its state hook.
+pub(crate) fn apply_tsuki_v2_hard_fork<DB: DynDatabase>(
+    db: &mut CacheDB<DB>,
+) -> Result<PendingState, DatabaseError> {
     // Only the code hash is compared, so the legacy code is never loaded and the read needs
     // nothing beyond the queue account, which the witness carries for the withdrawal root
     // (`crate::witness_state`).
-    let Some(old_info) = db.basic(L2_MESSAGE_QUEUE_ADDRESS)? else {
-        return Ok(EvmState::default());
+    let Some(old_info) = db.get_account(&L2_MESSAGE_QUEUE_ADDRESS)? else {
+        return Ok(PendingState::default());
     };
     if old_info.code_hash != LEGACY_QUEUE_BYTECODE_HASH {
-        return Ok(EvmState::default());
+        return Ok(PendingState::default());
     }
 
     let bytecode = Bytecode::new_raw(HASH_CHAIN_QUEUE_BYTECODE);
@@ -70,7 +69,7 @@ where
     super::commit_account_update(
         db,
         L2_MESSAGE_QUEUE_ADDRESS,
-        old_info,
+        Some(old_info),
         new_info,
         core::iter::empty(),
     )
@@ -80,22 +79,16 @@ where
 mod tests {
     use super::*;
     use crate::{
-        NEXT_MESSAGE_INDEX_SLOT, ScrollEvmFactory, ScrollTransactionIntoTxEnv,
-        TX_L1_FEE_PRECISION_U256, WITHDRAW_TRIE_ROOT_SLOT,
+        NEXT_MESSAGE_INDEX_SLOT, ScrollEvmFactory, WITHDRAW_TRIE_ROOT_SLOT,
+        test_utils::{env, transaction},
     };
-    use alloy_evm::{Evm, EvmEnv, EvmFactory};
-    use alloy_primitives::{Address, TxKind, address, keccak256};
+    use alloy_consensus::TxLegacy;
+    use alloy_primitives::{Address, TxKind, U256, address, keccak256};
     use dogeos_chainspec::{DOGEOS_CHIKYU, DOGEOS_MAINNET};
+    use dogeos_evm2::DogeOSSpecId;
+    use evm2::evm::EmptyDB;
     use reth_chainspec::EthChainSpec;
-    use revm::{
-        context::{
-            BlockEnv, CfgEnv, TxEnv,
-            result::{ExecutionResult, Output},
-        },
-        database::{CacheDB, EmptyDB},
-        primitives::U256,
-    };
-    use revm_scroll::ScrollSpecId;
+    use reth_evm::Evm;
 
     const ROOT: B256 = B256::repeat_byte(0x51);
     const NEXT_INDEX: u64 = 1173;
@@ -111,7 +104,7 @@ mod tests {
     fn queue_with(code: Bytecode) -> CacheDB<EmptyDB> {
         let mut db = CacheDB::new(EmptyDB::default());
         db.insert_account_info(
-            L2_MESSAGE_QUEUE_ADDRESS,
+            &L2_MESSAGE_QUEUE_ADDRESS,
             AccountInfo {
                 balance: U256::from(7),
                 nonce: 3,
@@ -126,8 +119,7 @@ mod tests {
             (OWNER_SLOT, U256::from(9)),
             (MESSENGER_SLOT, U256::from_be_slice(MESSENGER.as_slice())),
         ] {
-            db.insert_account_storage(L2_MESSAGE_QUEUE_ADDRESS, slot, value)
-                .unwrap();
+            db.insert_account_storage(&L2_MESSAGE_QUEUE_ADDRESS, &slot, &value);
         }
         db
     }
@@ -136,9 +128,18 @@ mod tests {
     fn replaces_only_the_legacy_queue_code() {
         let mut db = queue_with(legacy_code());
         let state = apply_tsuki_v2_hard_fork(&mut db).unwrap();
-        assert!(state[&L2_MESSAGE_QUEUE_ADDRESS].storage.is_empty());
+        assert_eq!(
+            state
+                .changes()
+                .account_changes_for(&L2_MESSAGE_QUEUE_ADDRESS)
+                .unwrap()
+                .storage
+                .changed_slots()
+                .count(),
+            0
+        );
 
-        let info = db.basic(L2_MESSAGE_QUEUE_ADDRESS).unwrap().unwrap();
+        let info = db.get_account(&L2_MESSAGE_QUEUE_ADDRESS).unwrap().unwrap();
         assert_eq!(info.code_hash, HASH_CHAIN_QUEUE_BYTECODE_HASH);
         assert_eq!((info.balance, info.nonce), (U256::from(7), 3));
         for (slot, value) in [
@@ -147,7 +148,10 @@ mod tests {
             (OWNER_SLOT, U256::from(9)),
             (MESSENGER_SLOT, U256::from_be_slice(MESSENGER.as_slice())),
         ] {
-            assert_eq!(db.storage(L2_MESSAGE_QUEUE_ADDRESS, slot).unwrap(), value);
+            assert_eq!(
+                db.get_storage(&L2_MESSAGE_QUEUE_ADDRESS, &slot).unwrap(),
+                value
+            );
         }
 
         // Later TsukiV2 blocks leave the replaced queue alone.
@@ -159,33 +163,27 @@ mod tests {
         // appendMessage(bytes32)
         let mut data = vec![0x60, 0x0a, 0x2e, 0x77];
         data.extend_from_slice(message_hash.as_slice());
-        let nonce = db.basic(MESSENGER).unwrap().map_or(0, |info| info.nonce);
-        let tx = ScrollTransactionIntoTxEnv::new(
-            TxEnv {
-                caller: MESSENGER,
+        let nonce = db
+            .get_account(&MESSENGER)
+            .unwrap()
+            .map_or(0, |info| info.nonce);
+        let tx = transaction(
+            TxLegacy {
                 nonce,
-                kind: TxKind::Call(L2_MESSAGE_QUEUE_ADDRESS),
+                to: TxKind::Call(L2_MESSAGE_QUEUE_ADDRESS),
                 gas_limit: 1_000_000,
-                data: data.into(),
+                input: data.into(),
                 ..Default::default()
             },
-            Some(Bytes::new()),
-            Some(TX_L1_FEE_PRECISION_U256),
-            Some(0),
+            MESSENGER,
         );
-        let env = EvmEnv::new(
-            CfgEnv::new_with_spec(ScrollSpecId::TSUKI_V2),
-            BlockEnv::default(),
-        );
-        let evm_factory: ScrollEvmFactory = ScrollEvmFactory::default();
-        let mut evm = evm_factory.create_evm(db, env);
-        match evm.transact_commit(tx).unwrap() {
-            ExecutionResult::Success {
-                output: Output::Call(output),
-                ..
-            } => output,
-            result => panic!("appendMessage failed: {result:?}"),
-        }
+        let mut evm = ScrollEvmFactory.create_evm(&mut *db, env(DogeOSSpecId::TSUKI_V2));
+        let result = evm.transact_commit(&tx).unwrap();
+        assert!(result.is_success(), "appendMessage failed: {result:?}");
+        let cache = evm.take_state_cache();
+        drop(evm);
+        db.cache.merge(cache);
+        result.output
     }
 
     /// The messenger appends through the legacy code, then, after the swap, appends the next
@@ -198,16 +196,16 @@ mod tests {
         let mut zero_hash = B256::ZERO;
         for slot in 2..42 {
             db.insert_account_storage(
-                L2_MESSAGE_QUEUE_ADDRESS,
-                U256::from(slot),
-                U256::from_be_bytes(zero_hash.0),
-            )
-            .unwrap();
+                &L2_MESSAGE_QUEUE_ADDRESS,
+                &U256::from(slot),
+                &U256::from_be_bytes(zero_hash.0),
+            );
             zero_hash = keccak256([zero_hash.as_slice(), zero_hash.as_slice()].concat());
         }
         append(&mut db, B256::repeat_byte(0xaa));
-        let queue_slot =
-            |db: &mut CacheDB<EmptyDB>, slot| db.storage(L2_MESSAGE_QUEUE_ADDRESS, slot).unwrap();
+        let queue_slot = |db: &mut CacheDB<EmptyDB>, slot| {
+            db.get_storage(&L2_MESSAGE_QUEUE_ADDRESS, &slot).unwrap()
+        };
         let legacy_root = B256::from(queue_slot(&mut db, WITHDRAW_TRIE_ROOT_SLOT));
         assert_ne!(legacy_root, ROOT);
         assert_eq!(
@@ -241,13 +239,13 @@ mod tests {
         ] {
             let mut db = queue_with(code.clone());
             assert!(apply_tsuki_v2_hard_fork(&mut db).unwrap().is_empty());
-            let info = db.basic(L2_MESSAGE_QUEUE_ADDRESS).unwrap().unwrap();
+            let info = db.get_account(&L2_MESSAGE_QUEUE_ADDRESS).unwrap().unwrap();
             assert_eq!(info.code_hash, code.hash_slow());
         }
 
         let mut db = CacheDB::new(EmptyDB::default());
         assert!(apply_tsuki_v2_hard_fork(&mut db).unwrap().is_empty());
-        assert!(db.basic(L2_MESSAGE_QUEUE_ADDRESS).unwrap().is_none());
+        assert!(db.get_account(&L2_MESSAGE_QUEUE_ADDRESS).unwrap().is_none());
     }
 
     #[test]

@@ -18,3 +18,10 @@ Reth integration remains opt-in through `reth-compat` and `reth-codec`.
 Much of this code was ported from [reth-primitives] as part of ongoing alloy migrations.
 
 [reth-primitives]: https://github.com/paradigmxyz/reth/tree/main/crates/primitives
+
+The optional `reth-evm2` feature implements native Reth transaction conversion for
+`dogeos-evm2::DogeOSTransaction`. It preserves all five envelope variants, signed
+EIP-7702 authorizations, supplied encoded bytes, and the outer recovered signer
+(including authenticated L1 senders). The default protocol crate has no EVM/Reth
+execution dependency. Compression inputs are completed by the node's guarded EVM
+wrapper, which retains explicitly supplied compression metadata.

@@ -1,22 +1,22 @@
-use revm::{
-    Database,
-    database::{State, bal::EvmDatabaseError},
-};
-
 use crate::system_contracts::{
     L2_MESSAGE_QUEUE_ADDRESS, NEXT_MESSAGE_INDEX_SLOT, WITHDRAW_TRIE_ROOT_SLOT,
 };
+use evm2::{
+    DatabaseError,
+    evm::{CacheDB, DynDatabase},
+};
 
-/// Loads protocol state that is read outside normal transaction execution but belongs in a
-/// complete Scroll execution witness.
-pub trait LoadMessageQueueWitnessState<DB: Database> {
-    fn load_withdraw_root(&mut self) -> Result<(), EvmDatabaseError<DB::Error>>;
-    fn load_next_message_index(&mut self) -> Result<(), EvmDatabaseError<DB::Error>>;
-
+/// Loads protocol reads into the legacy execution witness cache.
+pub trait LoadMessageQueueWitnessState {
+    /// Loads the withdrawal queue account and root slot.
+    fn load_withdraw_root(&mut self) -> Result<(), DatabaseError>;
+    /// Loads the post-Tsuki next-message-index slot.
+    fn load_next_message_index(&mut self) -> Result<(), DatabaseError>;
+    /// Loads witness slots in execution order without changing state.
     fn load_message_queue_witness_state(
         &mut self,
         include_next_message_index: bool,
-    ) -> Result<(), EvmDatabaseError<DB::Error>> {
+    ) -> Result<(), DatabaseError> {
         self.load_withdraw_root()?;
         if include_next_message_index {
             self.load_next_message_index()?;
@@ -25,18 +25,15 @@ pub trait LoadMessageQueueWitnessState<DB: Database> {
     }
 }
 
-impl<DB: Database> LoadMessageQueueWitnessState<DB> for State<DB> {
-    fn load_withdraw_root(&mut self) -> Result<(), EvmDatabaseError<DB::Error>> {
-        self.load_cache_account(L2_MESSAGE_QUEUE_ADDRESS)
-            .map_err(EvmDatabaseError::Database)?;
-        Database::storage(self, L2_MESSAGE_QUEUE_ADDRESS, WITHDRAW_TRIE_ROOT_SLOT)?;
+impl<DB: DynDatabase> LoadMessageQueueWitnessState for CacheDB<DB> {
+    fn load_withdraw_root(&mut self) -> Result<(), DatabaseError> {
+        self.get_account(&L2_MESSAGE_QUEUE_ADDRESS)?;
+        self.get_storage(&L2_MESSAGE_QUEUE_ADDRESS, &WITHDRAW_TRIE_ROOT_SLOT)?;
         Ok(())
     }
-
-    fn load_next_message_index(&mut self) -> Result<(), EvmDatabaseError<DB::Error>> {
-        self.load_cache_account(L2_MESSAGE_QUEUE_ADDRESS)
-            .map_err(EvmDatabaseError::Database)?;
-        Database::storage(self, L2_MESSAGE_QUEUE_ADDRESS, NEXT_MESSAGE_INDEX_SLOT)?;
+    fn load_next_message_index(&mut self) -> Result<(), DatabaseError> {
+        self.get_account(&L2_MESSAGE_QUEUE_ADDRESS)?;
+        self.get_storage(&L2_MESSAGE_QUEUE_ADDRESS, &NEXT_MESSAGE_INDEX_SLOT)?;
         Ok(())
     }
 }
@@ -44,85 +41,39 @@ impl<DB: Database> LoadMessageQueueWitnessState<DB> for State<DB> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloy_primitives::{Address, B256, U256};
-    use revm::{bytecode::Bytecode, state::AccountInfo};
-    use std::{collections::HashMap, convert::Infallible};
-
-    #[derive(Default)]
-    struct InMemoryDb {
-        accounts: HashMap<Address, AccountInfo>,
-        storage: HashMap<(Address, U256), U256>,
-    }
-
-    impl Database for InMemoryDb {
-        type Error = Infallible;
-
-        fn basic(&mut self, address: Address) -> Result<Option<AccountInfo>, Self::Error> {
-            Ok(self.accounts.get(&address).cloned())
-        }
-
-        fn code_by_hash(&mut self, _code_hash: B256) -> Result<Bytecode, Self::Error> {
-            Ok(Bytecode::default())
-        }
-
-        fn storage(&mut self, address: Address, index: U256) -> Result<U256, Self::Error> {
-            Ok(self
-                .storage
-                .get(&(address, index))
-                .copied()
-                .unwrap_or_default())
-        }
-
-        fn block_hash(&mut self, _number: u64) -> Result<B256, Self::Error> {
-            Ok(B256::ZERO)
-        }
-    }
+    use alloy_primitives::U256;
+    use evm2::{AccountInfo, evm::InMemoryDB};
 
     #[test]
     fn loads_both_message_queue_slots_for_post_tsuki_witnesses() {
-        let mut db = InMemoryDb::default();
-        db.accounts
-            .insert(L2_MESSAGE_QUEUE_ADDRESS, AccountInfo::default());
-        db.storage.insert(
-            (L2_MESSAGE_QUEUE_ADDRESS, WITHDRAW_TRIE_ROOT_SLOT),
-            U256::from(7),
+        let mut db = InMemoryDB::default();
+        db.insert_account_info(&L2_MESSAGE_QUEUE_ADDRESS, AccountInfo::default());
+        db.insert_account_storage(
+            &L2_MESSAGE_QUEUE_ADDRESS,
+            &WITHDRAW_TRIE_ROOT_SLOT,
+            &U256::from(7),
         );
-        db.storage.insert(
-            (L2_MESSAGE_QUEUE_ADDRESS, NEXT_MESSAGE_INDEX_SLOT),
-            U256::from(8),
+        db.insert_account_storage(
+            &L2_MESSAGE_QUEUE_ADDRESS,
+            &NEXT_MESSAGE_INDEX_SLOT,
+            &U256::from(8),
         );
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
-
+        let mut state = CacheDB::new(db);
         state.load_message_queue_witness_state(true).unwrap();
-
-        let account = state.cache.accounts.get(&L2_MESSAGE_QUEUE_ADDRESS).unwrap();
-        assert_eq!(
-            account.storage_slot(WITHDRAW_TRIE_ROOT_SLOT),
-            Some(U256::from(7))
-        );
-        assert_eq!(
-            account.storage_slot(NEXT_MESSAGE_INDEX_SLOT),
-            Some(U256::from(8))
-        );
+        let storage = &state.cache.storage[&L2_MESSAGE_QUEUE_ADDRESS].slots;
+        assert_eq!(storage[&WITHDRAW_TRIE_ROOT_SLOT], U256::from(7));
+        assert_eq!(storage[&NEXT_MESSAGE_INDEX_SLOT], U256::from(8));
+        assert!(state.cache.accounts.contains_key(&L2_MESSAGE_QUEUE_ADDRESS));
     }
 
     #[test]
     fn pre_tsuki_witness_does_not_load_next_message_index() {
-        let mut db = InMemoryDb::default();
-        db.accounts
-            .insert(L2_MESSAGE_QUEUE_ADDRESS, AccountInfo::default());
-        let mut state = State::builder()
-            .with_database(db)
-            .with_bundle_update()
-            .build();
-
+        let mut db = InMemoryDB::default();
+        db.insert_account_info(&L2_MESSAGE_QUEUE_ADDRESS, AccountInfo::default());
+        let mut state = CacheDB::new(db);
         state.load_message_queue_witness_state(false).unwrap();
-
-        let account = state.cache.accounts.get(&L2_MESSAGE_QUEUE_ADDRESS).unwrap();
-        assert!(account.storage_slot(WITHDRAW_TRIE_ROOT_SLOT).is_some());
-        assert!(account.storage_slot(NEXT_MESSAGE_INDEX_SLOT).is_none());
+        let storage = &state.cache.storage[&L2_MESSAGE_QUEUE_ADDRESS].slots;
+        assert!(storage.contains_key(&WITHDRAW_TRIE_ROOT_SLOT));
+        assert!(!storage.contains_key(&NEXT_MESSAGE_INDEX_SLOT));
     }
 }

@@ -1,6 +1,13 @@
 # DogeOS Reth 2 Migration TODO
 
-Last updated: 2026-10-20 (Chikyu genesis and schedule)
+Phase B (2026-12-07): Reth 2.11 / guarded native evm2 integration is tracked in
+[DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) and [PROVENANCE.md](PROVENANCE.md).
+The historical completed items below describe earlier stages. The final workspace
+gate passed with 304 tests and no ignored tests. Main's seven-block differential
+remains pending. Four Reth dependency security blockers plus DA zstd 0.13.3 remain recorded;
+no audit exception or protocol migration is included.
+
+Historical checklist last updated: 2026-10-20 (Chikyu genesis and schedule)
 
 This list tracks the remaining work required to qualify and cut over to the standalone DogeOS Reth
 2 node. Completed migration evidence is recorded in [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md),
