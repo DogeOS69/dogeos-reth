@@ -145,6 +145,44 @@ where
                 encoded.into()
             })
             .collect();
+        remove_empty_legacy_codes(&mut witness);
         Ok(witness)
+    }
+}
+
+fn remove_empty_legacy_codes(witness: &mut ExecutionWitness) {
+    // CacheDB seeds empty code under a nonzero hash; A1 Legacy RPC omitted that entry.
+    witness.codes.retain(|code| !code.is_empty());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloy_primitives::Bytes;
+
+    #[test]
+    fn legacy_codes_omit_empty_entries_without_changing_other_witness_data() {
+        let stop = Bytes::from_static(&[0x00]);
+        let deployed = Bytes::from_static(&[0x60, 0x01, 0x60, 0x00, 0x55]);
+        let mut witness = ExecutionWitness {
+            state: vec![Bytes::from_static(&[0x80]), Bytes::new()],
+            codes: vec![
+                Bytes::new(),
+                stop.clone(),
+                deployed.clone(),
+                Bytes::new(),
+                stop.clone(),
+                deployed.clone(),
+                Bytes::new(),
+            ],
+            keys: vec![Bytes::from_static(&[0x01; 20]), Bytes::new()],
+            headers: vec![Bytes::from_static(&[0xc0]), Bytes::new()],
+        };
+        let mut expected = witness.clone();
+        expected.codes = vec![stop.clone(), deployed.clone(), stop, deployed];
+
+        remove_empty_legacy_codes(&mut witness);
+
+        assert_eq!(witness, expected);
     }
 }
