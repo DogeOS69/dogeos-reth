@@ -16,7 +16,7 @@ rejects `evm2` packages and features.
 
 | Component | Selection |
 | --- | --- |
-| Reth | v2.8.1 plus required DogeOS patches / `d8db066090230c45625b379bc4704f2a3d32f486` |
+| Reth | v2.8.1 plus required DogeOS patches / `60a17131bc22aa78b0dccd654b96436834a4fe3c` |
 | REVM | `43.0.3` |
 | `revm-scroll` | REVM 43 execution adapter / `77a60901f189bce47d9dcc69df7d471293acdabf` |
 | Alloy API family | `2.5.0` |
@@ -40,6 +40,43 @@ single matching version of each API component.
 
 The upstream `discv5` git source is admitted at exactly the commit above; this is
 an explicit addition to the source allowlist, not a git-source wildcard.
+
+## Compatible CI updates and remaining security blockers
+
+The selected Reth source includes five retained compatibility patch groups plus
+follow-up dependency updates, behavior-preserving lint corrections and CI workflow
+gating; its changes are not limited to the five retained groups. This consumer
+updates only the following registry package versions and checksums, preserving
+all existing dependency edges and the execution family above:
+
+| Package | Consumer lockfile selection |
+| --- | --- |
+| libz-sys | `1.1.33` |
+| tokio | `1.53.3` (also the direct workspace dependency floor) |
+| url / form_urlencoded | `2.5.9` / `1.2.3` |
+| zstd-safe / zstd-sys | `7.4.0` / `2.1.2+zstd.1.5.7` |
+| zstd | `0.13.3`, retained because the unchanged DA codec requires `=0.13.3` |
+
+Reth keeps its manifest range at `zstd = "0.13"` to permit the DA codec's exact
+pin, while its own lockfile selects zstd 0.13.4 (and 0.14.3 in the separate
+version family). A dependency's lockfile does not control this workspace.
+No zstd 0.14 / zstd-safe 8 branch is present in this consumer lockfile.
+
+This migration retains the current dependency stack; broader remediation is
+deferred. The five remaining Reth dependency blockers are `crypto-bigint`
+0.5.5, `curve25519-dalek` 4.1.3, `chrono`, `humantime` and `pin-utils`, as recorded
+in the selected Reth source's `UPSTREAM_PATCHES.md`. Separately, this node retains
+[RUSTSEC-2026-0391](https://rustsec.org/advisories/RUSTSEC-2026-0391): zstd 0.13.3's
+borrowed-context streaming constructors can carry abandoned plaintext into the
+next stream. Updating zstd-safe/sys does not apply the high-level wrapper fix in
+zstd 0.13.4. The DA helper creates a fresh encoder, but that observation does not
+remove the package advisory or establish whole-graph non-reachability.
+
+These findings remain unresolved security qualification blockers. No deny/audit
+exception, gate relaxation, DA dependency change, protocol change or broader
+cryptographic dependency migration is included. Passing the workspace script
+below does not establish a passing security scan; security qualification remains
+blocked independently of compilation, regression tests and lint results.
 
 ## Qualification
 

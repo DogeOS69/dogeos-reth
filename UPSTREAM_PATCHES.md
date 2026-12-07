@@ -2,12 +2,13 @@
 
 The execution baseline is official Reth **v2.8.1**
 `d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The reviewed DogeOS fork is pinned at
-`d8db066090230c45625b379bc4704f2a3d32f486`. Its `UPSTREAM_PATCHES.md` records the
+`60a17131bc22aa78b0dccd654b96436834a4fe3c`. Its `UPSTREAM_PATCHES.md` records the
 source commits, regression tests and upstream-equivalence audit. Production Reth
 crates must come from this immutable source; the legacy `scroll-reth` fork is not
 permitted as a production dependency.
 
-The retained patch queue contains exactly these five groups:
+The retained compatibility patches fall into the following five groups. The
+selected revision also includes the CI follow-up described below:
 
 | Group | Reason and coverage | Removal condition |
 | --- | --- | --- |
@@ -26,6 +27,26 @@ separate from that static check.
 Upstream v2.8.1's `discv5` dependency is allowed only at
 `7663c00ee0837ea98547caaedede95d9d6736f4d`. The existing DA codec remains pinned
 at `54929786434f00efd00431517a332f1ec8ca58d4`. No other git source is admitted.
+
+## CI follow-up beyond the retained groups
+
+The selected revision also carries compatible dependency security updates,
+behavior-preserving source and documentation lint corrections, and Cyclops
+workflow gating. These are additional changes beyond the five retained patch
+groups. Lint enforcement stays enabled. A skipped external audit job supplies no
+passing security evidence.
+
+This consumer applies the six targeted package updates listed in
+`DEPENDENCY_AUDIT.md` while preserving the REVM/Alloy family and existing lockfile
+edges. The unchanged DA codec requires exact zstd 0.13.3. Reth therefore keeps its
+manifest range at `0.13`, with zstd 0.13.4 in its own lockfile; that lockfile does
+not control this consumer. The node's zstd 0.13.3 remains affected by
+`RUSTSEC-2026-0391` despite updated zstd-safe/sys.
+
+This migration retains the current dependency stack; broader remediation is
+deferred. The five remaining Reth dependency blockers and the node advisory are
+detailed in `DEPENDENCY_AUDIT.md`. This batch makes no DA/protocol changes, adds
+no security exception and does not claim a passing security gate.
 
 ## DogeOS execution adapter
 
