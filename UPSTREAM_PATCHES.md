@@ -36,8 +36,10 @@ finalization releases hooks before awaiting state-root completion.
 Execution witnesses explicitly select **Legacy** mode. Native read caches alone
 are insufficient: accepted bundle writes must be applied before witness
 collection so newly written code is retained. Message-queue account/slot reads
-remain part of the node witness. Canonical-mode parent-code filtering is not the
-node's compatibility contract.
+remain part of the node witness. The node-local RPC filter omits the implicit
+empty-bytecode entry seeded by native `CacheDB`; it retains every nonempty code
+entry, duplicates, deployments and all other witness data. Legacy mode remains
+selected; no external Reth source or golden fixture was changed.
 
 ## Qualification
 
@@ -51,3 +53,25 @@ Frozen fixture hashes, Engine/RPC/fee/hash parity, all retained tests, canonical
 rewind behavior and runtime differential replay remain independent gates. The
 four remaining Reth dependency blockers and the DA zstd 0.13.3 advisory remain
 unresolved security qualification blockers; no ignore or exception is added.
+
+Local qualification on node `5292db93026833c96a4506e4568ef155c99c9cf7` passed
+**305 tests, 0 failed, 0 ignored**, with the full workspace verification script.
+Main's generator exited 0 and all seven complete payload JSON values plus all
+seven normalized witnesses matched A1
+`d2682fcc699cdbe891d12ab81773358ef731775b`. Normalization only sorts state/code/key
+arrays, preserving duplicates and header order. See
+[the exact-commit record](PROVENANCE.md#phase-b-exact-commit-qualification) for
+commands, wrong-fee/pending/simulation/proof/noncanonical-parent coverage and
+local evidence paths. No local runtime artifact replaces a frozen fixture.
+
+The adapter retains A2's **269 exact / 9 known / 0 unexpected** result across 278
+fixtures and its unchanged **12-field allowance**. The node EVM suite passes 76
+native tests. These are bounded qualification results; broader historical replay,
+trace, crash/recovery and performance work remain open.
+
+Coordinator-reported hosted CI status at this handoff: node run `47790057638`
+on `5292db930` has provenance/fixtures/format passed and workspace checking
+running; its overall result is pending. Adapter CI is green; Reth `cargo-deny`
+fails on four known blockers with other heavy checks pending. Later CI-only Reth changes do not change the node/adapter pin
+`d0413bccbc0c08829ae42f4d9bc65d8ddddedb51`. The existing security blockers remain
+recorded without an exception or ignored advisory.

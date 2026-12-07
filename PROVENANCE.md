@@ -101,7 +101,7 @@ of the selected A1 v2.8.1 production graph.
 
 ## Phase B native evm2 migration
 
-The A1 node baseline is `d2682fcc6`, preserved as the external runtime oracle at
+The A1 node baseline is `d2682fcc699cdbe891d12ab81773358ef731775b`, preserved as the external runtime oracle at
 `/Users/hhq/.codex/worktrees/reth-v281/runtime-corpus-ci-d2682fcc` with the seven
 original payloads in `node/payloads/1.json` through `7.json`. Existing historical
 oracle/fixture provenance above remains applicable; A1 passes are not Phase B
@@ -117,3 +117,92 @@ rejects temporary path overrides. See `DEPENDENCY_AUDIT.md` for real validation 
 and remaining security blockers. Engine wire versions, hardfork configuration and
 the DA encoder revision remain unchanged. Witness generation explicitly uses
 Legacy mode, including accepted writes and message-queue witness reads.
+
+## Phase B exact-commit qualification
+
+Main ran the runtime corpus on pushed node revision
+`5292db93026833c96a4506e4568ef155c99c9cf7` against A1 baseline
+`d2682fcc699cdbe891d12ab81773358ef731775b`. The final local workspace gate on
+the same node revision passed **305 tests, 0 failed, 0 ignored**, including
+formatting, source/fixture/durability checks, Clippy and no-default-features.
+Its log is
+`/Users/hhq/.codex/worktrees/reth-phase-b/dogeos-reth/target-node-witness-final-verify.log`.
+
+The runtime generator exited **0**. The comparison report records exact equality
+for all seven full payload JSON values and all seven normalized witnesses.
+Witness normalization only sorts the `state`, `codes` and `keys` arrays,
+preserving duplicates. Header ordering and every other field remain unchanged;
+the comparator removes no entries or fields. The node's Legacy RPC compatibility
+filter omits the implicit empty-code cache entry while retaining all nonempty
+code, including duplicates and newly deployed bytecode.
+
+The run exercised ordinary transfers, a busy block, an L1 message, a system-config
+overhead update and subsequent fees, wrong-fee `INVALID` rejection, pending-block
+and `eth_simulateV1` behavior, system-config proof coverage in all seven witnesses,
+and replay against noncanonical parents. This is seven-block runtime evidence;
+broader historical-chain replay, trace, failure-recovery and performance
+qualification remain pending.
+
+| Local evidence | Path |
+| --- | --- |
+| Comparison report | `/Users/hhq/.codex/worktrees/reth-phase-b/runtime-5292db930-comparison.json` |
+| Generator log | `/Users/hhq/.codex/worktrees/reth-phase-b/runtime-5292db930.log` |
+| Candidate corpus and provenance | `/Users/hhq/.codex/worktrees/reth-phase-b/runtime-corpus-5292db930` |
+| A1 baseline corpus | `/Users/hhq/.codex/worktrees/reth-v281/runtime-corpus-ci-d2682fcc` |
+
+Payloads are in each corpus's `node/payloads/1.json` through `7.json`; witnesses
+are the corpus-root `1.json` through `7.json`. Candidate `provenance.json` records
+the exact tested revision. These local files are qualification evidence; no
+golden fixture, genesis or `fixtures/SHA256SUMS` entry changed.
+
+Reproduction commands from the node checkout at the tested revision (the new
+output directory keeps the recorded corpus intact):
+
+```sh
+CARGO_TARGET_DIR=target-node CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
+  rustup run 1.100.0 scripts/verify-workspace.sh
+CARGO_TARGET_DIR=target-node CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
+  rustup run 1.100.0 scripts/tsuki-witness-corpus/generate.sh \
+  /Users/hhq/.codex/worktrees/reth-phase-b/runtime-corpus-5292db930-recheck
+```
+
+The following read-only command reproduces the comparison rule on the recorded
+corpora:
+
+```sh
+python3 - <<'PYCOMPARE'
+import json
+from pathlib import Path
+
+baseline = Path('/Users/hhq/.codex/worktrees/reth-v281/runtime-corpus-ci-d2682fcc')
+candidate = Path('/Users/hhq/.codex/worktrees/reth-phase-b/runtime-corpus-5292db930')
+
+def read(path):
+    return json.loads(path.read_text())
+
+def normalize(witness):
+    return {**witness, **{key: sorted(witness[key]) for key in ('state', 'codes', 'keys')}}
+
+for block in range(1, 8):
+    name = f'{block}.json'
+    assert read(baseline / 'node' / 'payloads' / name) == read(candidate / 'node' / 'payloads' / name)
+    assert normalize(read(baseline / name)) == normalize(read(candidate / name))
+print('7 exact payloads; 7 exact normalized witnesses')
+PYCOMPARE
+```
+
+The adapter pinned at `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` inherits A2's
+278-fixture qualification against execution-specs revision
+`f368c0abf9953f53ac44a29da8406de40271a8fa`: **269 exact matches, 9 known
+differences, 0 unexpected differences**. The checker still requires the same
+**12 field differences** across those synthetic balance-overflow cases; the
+allowance was not widened. The pinned adapter's `README.md` execution-fixture
+commands and `docs/migration.md` describe that separate, bounded qualification.
+Neither that result nor this node corpus claims universal protocol equality.
+
+Hosted CI status reported by the coordinator at this handoff: node CI for the
+tested revision is pending in run `47790057638`, with provenance/fixtures/format
+passed and workspace checking running; adapter CI is green; Reth `cargo-deny`
+reports the four known blockers while other heavy checks remain pending. The four Reth
+blockers and the separate DA zstd 0.13.3 advisory remain unresolved; see
+[the current dependency audit](DEPENDENCY_AUDIT.md#remaining-security-qualification-blockers).

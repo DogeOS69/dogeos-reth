@@ -63,32 +63,54 @@ establish a passing security audit.
 
 ## Validation evidence
 
-With Rust 1.100.0, debug info disabled, three Cargo jobs and `target-node`:
+The final tested node revision is
+`5292db93026833c96a4506e4568ef155c99c9cf7`. Qualification used Rust **1.100.0**,
+debug info disabled, three Cargo jobs and `target-node`.
 
-- Protocol tests with `reth-evm2`: **28 passed**, including all five conversions,
-  signed authorizations, recovered senders and authoritative encoded retention.
-- Targeted all-target checks and **82 tests** passed for chainspec, primitives,
-  consensus, engine, Scroll wire and RPC types.
-- Protocol `--no-default-features` check passed without EVM integration.
-- Frozen fixture manifest verification passed without changing fixture bytes.
-- Targeted node/payload/RPC/txpool all-target checks and **108 tests** passed
-  (40 / 24 / 15 / 29), including state-dependent fees, pool rewind/restart behavior,
-  code-witness budgets and native RPC simulation metadata.
-- Formatting and the locked Reth 2.11 RocksDB synchronous-write audit passed.
-- Final `scripts/verify-workspace.sh` passed on the immutable graph: **304 tests**,
-  zero failed/ignored; formatting, exact source provenance, unchanged fixtures,
-  RocksDB durability source inspection, all-target checks, Clippy with warnings
-  denied, and no-default-features check passed.
-- Main's seven-block runtime differential remains pending; compilation and unit
-  tests do not establish runtime-oracle parity or security qualification.
+- Final `scripts/verify-workspace.sh`: **305 passed, 0 failed, 0 ignored**.
+  Formatting, exact immutable source provenance, unchanged fixture hashes,
+  RocksDB synchronous-write source inspection, all-target checks, Clippy with
+  warnings denied, and the no-default-features check all passed. The final log is
+  `target-node-witness-final-verify.log` in the node checkout.
+- The node EVM suite passed **76 native tests**, retaining all 67 original test
+  names and adding nine regressions. Separate EVM all-feature Clippy and
+  no-default-features library checks passed on the immutable dependency graph.
+- The focused RPC suite passed **16 tests**, including removal of implicit empty
+  witness code while retaining nonempty code, duplicates and every other field.
+- Main's seven-block generator exited **0** on the tested node revision. Against
+  A1 `d2682fcc699cdbe891d12ab81773358ef731775b`, all **7 complete payload JSON
+  values matched exactly** and all **7 normalized witnesses matched exactly**.
+  Normalization only sorts `state`, `codes` and `keys` arrays, preserving
+  duplicates; header order is unchanged. Wrong-fee `INVALID`, pending-block and
+  `eth_simulateV1` behavior, system-config proof coverage in every block,
+  overhead changes and noncanonical-parent replay passed.
 
-The final required gate is:
+The pinned adapter also retains A2's **278-fixture** result: **269 exact matches,
+9 known differences, 0 unexpected differences**. The existing allowance remains
+exactly **12 field differences** across the nine synthetic balance-overflow
+cases; every other field is checked. No allowance or golden fixture was changed.
+This inherited fixture result and the seven-block node replay establish bounded
+coverage, not universal protocol equality. Full historical-chain, trace,
+crash/recovery and sustained-load qualification remain separate work.
+
+Exact commands, local runtime report/log/corpus paths, baseline identity and
+comparison rules are recorded in
+[the Phase B qualification record](PROVENANCE.md#phase-b-exact-commit-qualification).
+These local artifacts are evidence, not replacements for `fixtures/SHA256SUMS`.
 
 ```sh
 CARGO_TARGET_DIR=target-node CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
   rustup run 1.100.0 scripts/verify-workspace.sh
 ```
 
-This runs formatting, immutable source provenance, frozen fixtures, actual Reth
-RocksDB synchronous-write inspection, all-target checks/tests/Clippy, and explicit
-feature selection. Final runtime differential replay is coordinated separately.
+## Hosted CI status at this handoff
+
+The coordinator reported node CI on `5292db93026833c96a4506e4568ef155c99c9cf7`
+in hosted run **47790057638**: provenance, fixtures and formatting **passed**;
+workspace checking is **running**, so the overall node result remains pending.
+Adapter CI is **green**. Reth `cargo-deny` fails on the four known dependency
+blockers, with other heavy Reth checks still **pending**.
+These hosted statuses are separate from the successful local qualification.
+The Reth implementation pin remains `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51`;
+a later CI-only workflow head does not change either consumer's implementation
+source. Security qualification remains blocked as described above.
