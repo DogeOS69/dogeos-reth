@@ -12,7 +12,7 @@ real-node transcript in `ENGINE_V1_SMOKE.md`.
 Run `scripts/verify-workspace.sh` for the reproducible local gate: formatting,
 dependency purity, fixture integrity, the RocksDB durability audit, and every workspace test
 target. GitHub CI enforces the same dependency-provenance, fixture-integrity, and durability
-gates and additionally runs the workspace on the declared Rust 1.93 MSRV, Clippy with warnings
+gates and additionally runs the workspace on the declared Rust 1.99.1 toolchain (declared upstream minimum 1.95; current lockfile requires 1.96.0), Clippy with warnings
 denied, and an explicit no-default-features check.
 The adjacent-repository and direct-database-reader scan is recorded in
 `CONSUMER_AUDIT.md`.

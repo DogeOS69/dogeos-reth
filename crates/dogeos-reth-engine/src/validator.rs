@@ -12,6 +12,16 @@ use reth_payload_primitives::{
 };
 use reth_primitives_traits::{Block, SealedBlock};
 
+#[derive(Debug)]
+struct UnsupportedInclusionList;
+
+impl core::fmt::Display for UnsupportedInclusionList {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str("inclusion lists are not supported by DogeOS")
+    }
+}
+impl core::error::Error for UnsupportedInclusionList {}
+
 /// Post-Feynman Engine API validator for DogeOS.
 #[derive(Debug, Clone)]
 pub struct DogeosEngineValidator<ChainSpec> {
@@ -59,6 +69,12 @@ fn validate_dogeos_fields<Payload: reth_payload_primitives::ExecutionPayload>(
     payload_or_attrs: &PayloadOrAttributes<'_, Payload, ScrollPayloadAttributes>,
     kind: MessageValidationKind,
 ) -> Result<(), EngineObjectValidationError> {
+    if payload_or_attrs.block_access_list().is_some() {
+        return Err(kind.to_error(VersionSpecificValidationError::HasBlockAccessListPreAmsterdam));
+    }
+    if payload_or_attrs.slot_number().is_some() {
+        return Err(kind.to_error(VersionSpecificValidationError::HasSlotNumberPreAmsterdam));
+    }
     if payload_or_attrs.parent_beacon_block_root().is_some() {
         return Err(kind
             .to_error(VersionSpecificValidationError::ParentBeaconBlockRootNotSupportedBeforeV3));
@@ -79,6 +95,16 @@ where
         &self,
         payload: ExecutionData,
     ) -> Result<SealedBlock<Self::Block>, NewPayloadError> {
+        // Keep the direct conversion boundary closed as well as the Engine validation path.
+        if payload.payload.block_access_list().is_some() || payload.payload.slot_number().is_some()
+        {
+            return Err(NewPayloadError::other(
+                VersionSpecificValidationError::HasBlockAccessListPreAmsterdam,
+            ));
+        }
+        if payload.sidecar.inclusion_list_transactions().is_some() {
+            return Err(NewPayloadError::other(UnsupportedInclusionList));
+        }
         let expected_hash = payload.payload.block_hash();
         let ExecutionData { payload, sidecar } = payload;
         let mut block = payload.try_into_block_with_sidecar(&sidecar)?;
@@ -115,6 +141,67 @@ where
 mod tests {
     use super::*;
     use alloy_consensus::{EMPTY_OMMER_ROOT_HASH, EMPTY_ROOT_HASH, Header};
+
+    #[test]
+    fn new_engine_versions_do_not_enable_bal_or_slot_numbers() {
+        use alloy_primitives::{B256, Bytes};
+        use alloy_rpc_types_engine::{
+            ExecutionPayload, ExecutionPayloadSidecar, ExecutionPayloadV4,
+        };
+
+        let validator = DogeosEngineValidator::new(Arc::new(()));
+        let payload = ExecutionData {
+            payload: ExecutionPayload::V4(ExecutionPayloadV4 {
+                payload_inner: alloy_rpc_types_engine::ExecutionPayloadV3::from_block_unchecked(
+                    B256::ZERO,
+                    &DogeosBlock::default(),
+                ),
+                block_access_list: Bytes::from_static(&[0xc0]),
+                slot_number: 0,
+            }),
+            sidecar: ExecutionPayloadSidecar::none(),
+        };
+        for version in [
+            EngineApiMessageVersion::V1,
+            EngineApiMessageVersion::V5,
+            EngineApiMessageVersion::V6,
+        ] {
+            assert!(
+                validator
+                    .validate_version_specific_fields(
+                        version,
+                        PayloadOrAttributes::from_execution_payload(&payload),
+                    )
+                    .is_err()
+            );
+        }
+        assert!(validator.convert_payload_to_block(payload).is_err());
+
+        // A sidecar extension must not be silently consumed even on a V1 payload.
+        let payload = ExecutionData {
+            payload: ExecutionPayload::V1(
+                alloy_rpc_types_engine::ExecutionPayloadV1::from_block_unchecked(
+                    B256::ZERO,
+                    &DogeosBlock::default(),
+                ),
+            ),
+            sidecar: ExecutionPayloadSidecar::none().with_inclusion_list(vec![Bytes::new()]),
+        };
+        let error = validator.convert_payload_to_block(payload).unwrap_err();
+        assert!(
+            error
+                .to_string()
+                .contains("inclusion lists are not supported")
+        );
+
+        // Slot-number attributes used to be ignored as unknown JSON fields. They remain ignored
+        // and cannot enter a built header or affect the legacy payload-ID domain.
+        let mut attributes = ScrollPayloadAttributes::default();
+        let id = attributes.payload_id(&B256::ZERO);
+        attributes.payload_attributes.slot_number = Some(42);
+        assert_eq!(attributes.slot_number(), None);
+        assert_eq!(attributes.payload_id(&B256::ZERO), id);
+    }
 
     #[test]
     fn equal_timestamp_is_valid() {

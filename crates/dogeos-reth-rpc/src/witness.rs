@@ -13,7 +13,7 @@ use reth_revm::witness::ExecutionWitnessRecord;
 use reth_rpc::DebugApi;
 use reth_rpc_eth_api::{RpcNodeCore, helpers::TraceExt};
 use reth_rpc_eth_types::EthApiError;
-use reth_storage_api::{HeaderProvider, ProviderBlock, StateProofProvider};
+use reth_storage_api::{HeaderProvider, ProviderBlock};
 use std::sync::Arc;
 
 /// Scroll-aware execution witness implementation that replaces Reth's generic debug methods.
@@ -112,28 +112,14 @@ where
                     .load_message_queue_witness_state(include_next_message_index)
                     .map_err(EthApiError::from)?;
 
-                let mut record = ExecutionWitnessRecord::default();
-                record.record_executed_state(&state);
-                let ExecutionWitnessRecord {
-                    hashed_state,
-                    codes,
-                    keys,
-                    lowest_block_number,
-                } = record;
-                let state = db
-                    .database
-                    .0
-                    .witness(Default::default(), hashed_state)
+                let lowest_block_number = state.block_hashes.lowest().map(|(number, _)| number);
+                let witness = ExecutionWitnessRecord::new(&state)
+                    .into_execution_witness_without_headers::<reth_storage_api::StateProviderBox>(
+                        &state.database.database,
+                        reth_trie_common::ExecutionWitnessMode::Legacy,
+                    )
                     .map_err(EthApiError::from)?;
-                Ok((
-                    ExecutionWitness {
-                        state,
-                        codes,
-                        keys,
-                        ..Default::default()
-                    },
-                    lowest_block_number,
-                ))
+                Ok((witness, lowest_block_number))
             })
             .await?;
 

@@ -45,6 +45,7 @@ impl PendingEnvBuilder<ScrollEvmConfig> for DogeosPendingEnvBuilder {
     fn pending_env_attributes(
         &self,
         parent: &SealedHeader<alloy_consensus::Header>,
+        _block_overrides: Option<&alloy_rpc_types_eth::BlockOverrides>,
     ) -> Result<ScrollNextBlockEnvAttributes, EthApiError> {
         Ok(ScrollNextBlockEnvAttributes {
             timestamp: parent.timestamp(),
@@ -166,7 +167,7 @@ mod tests {
         };
         let parent = SealedHeader::new(header, B256::ZERO);
         let attributes = DogeosPendingEnvBuilder
-            .pending_env_attributes(&parent)
+            .pending_env_attributes(&parent, None)
             .unwrap();
         assert_eq!(attributes.timestamp, 42);
         assert_eq!(attributes.base_fee, 7);

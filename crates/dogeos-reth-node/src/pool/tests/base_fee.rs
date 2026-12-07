@@ -134,7 +134,9 @@ fn chain(block: &ExecutedBlock<DogeosPrimitives>) -> Arc<Chain<DogeosPrimitives>
 
 fn builder_fee(provider: &NativeProvider, hash: B256) -> u64 {
     let header = provider.header(hash).unwrap().unwrap();
-    let mut db = StateProviderDatabase::new(provider.state_by_block_hash(hash).unwrap());
+    let mut db = StateProviderDatabase::new(reth_storage_api::EvmStateProviderAdapter(
+        provider.state_by_block_hash(hash).unwrap(),
+    ));
     ScrollBaseFeeProvider::new(provider.chain_spec())
         .predict_next_block_base_fee(&mut db, &header)
         .unwrap()

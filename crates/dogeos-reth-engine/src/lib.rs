@@ -11,6 +11,7 @@ pub use built::ScrollBuiltPayload;
 mod validator;
 pub use validator::DogeosEngineValidator;
 
+use alloy_primitives::Bytes;
 use core::marker::PhantomData;
 
 use alloy_rpc_types_engine::{
@@ -35,6 +36,7 @@ where
             ExecutionData = ExecutionData,
             BuiltPayload: BuiltPayload<Primitives: NodePrimitives<Block = DogeosBlock>>,
         >,
+    ExecutionData: From<T::BuiltPayload>,
 {
     type ExecutionData = T::ExecutionData;
     type BuiltPayload = T::BuiltPayload;
@@ -44,8 +46,9 @@ where
         block: SealedBlock<
             <<Self::BuiltPayload as BuiltPayload>::Primitives as NodePrimitives>::Block,
         >,
+        _block_access_list: Option<Bytes>,
     ) -> Self::ExecutionData {
-        T::block_to_payload(block)
+        T::block_to_payload(block, None)
     }
 }
 
@@ -57,6 +60,7 @@ where
         + TryInto<ExecutionPayloadEnvelopeV2>
         + TryInto<ExecutionPayloadEnvelopeV3>
         + TryInto<ExecutionPayloadEnvelopeV4>,
+    ExecutionData: From<T::BuiltPayload>,
 {
     type ExecutionPayloadEnvelopeV1 = ExecutionPayloadV1;
     type ExecutionPayloadEnvelopeV2 = ExecutionPayloadEnvelopeV2;
@@ -82,6 +86,7 @@ impl PayloadTypes for DogeosPayloadTypes {
         block: SealedBlock<
             <<Self::BuiltPayload as BuiltPayload>::Primitives as NodePrimitives>::Block,
         >,
+        _block_access_list: Option<Bytes>,
     ) -> Self::ExecutionData {
         let (payload, sidecar) =
             ExecutionPayload::from_block_unchecked(block.hash(), &block.into_block());

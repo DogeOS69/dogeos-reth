@@ -39,7 +39,7 @@ const GALILEO_V2_L1_GAS_PRICE_ORACLE_STORAGE: [(U256, U256); 1] =
 ///    - Updates the L1 oracle contract bytecode.
 ///    - Sets the `isGalileo` slot to 1 (true).
 ///
-/// Returns the committed state update so the executor can forward it to state hooks.
+/// Returns the committed state update. Database commit hooks observe the update directly.
 pub(crate) fn apply_galileo_v2_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
 where
     DB: Database + DatabaseCommit,
@@ -140,7 +140,11 @@ mod tests {
         for (slot, present_value) in GALILEO_V2_L1_GAS_PRICE_ORACLE_STORAGE {
             assert_eq!(
                 committed_oracle.storage.get(&slot),
-                Some(&EvmStorageSlot::new_changed(U256::ZERO, present_value, 0))
+                Some(&EvmStorageSlot::new_changed(
+                    U256::ZERO,
+                    present_value,
+                    revm::state::TransactionId::ZERO
+                ))
             );
         }
 

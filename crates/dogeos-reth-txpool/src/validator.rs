@@ -93,7 +93,8 @@ impl DogeosL1FeeSnapshot {
         }
 
         let spec = spec_id_at_timestamp_and_number(timestamp, number, client.chain_spec());
-        let mut database = StateProviderDatabase::new(provider);
+        let mut database =
+            StateProviderDatabase::new(reth_storage_api::EvmStateProviderAdapter(provider));
         let l1_block_info = L1BlockInfo::try_fetch(&mut database, spec).map_err(|source| {
             DogeosL1FeeError::OracleStorageRead {
                 head_hash,
@@ -1420,6 +1421,16 @@ mod tests {
     }
 
     impl StateProviderFactory for StateOpenFailure {
+        type Primitives = dogeos_reth_primitives::DogeosPrimitives;
+
+        fn state_with_block_appended(
+            &self,
+            _block_hash: B256,
+            _block: reth_chain_state::ExecutedBlock<Self::Primitives>,
+        ) -> ProviderResult<StateProviderBox> {
+            Err(ProviderError::UnsupportedProvider)
+        }
+
         fn latest(&self) -> ProviderResult<StateProviderBox> {
             Err(ProviderError::UnsupportedProvider)
         }

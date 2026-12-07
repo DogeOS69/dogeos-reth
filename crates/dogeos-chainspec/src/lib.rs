@@ -10,7 +10,7 @@ use alloy_consensus::Header;
 use alloy_eips::eip7840::BlobParams;
 use alloy_genesis::Genesis;
 use alloy_primitives::{B256, U256};
-use derive_more::{Constructor, Deref, Into};
+use derive_more::{Deref, Into};
 use dogeos_hardforks::{DogeosHardfork, DogeosHardforks};
 use reth_chainspec::{
     BaseFeeParams, BaseFeeParamsKind, ChainSpec, ChainSpecBuilder, DepositContract, EthChainSpec,
@@ -109,7 +109,7 @@ where
 }
 
 /// DogeOS Reth chain spec with the inherited external Scroll genesis fields.
-#[derive(Debug, Clone, Deref, Into, Constructor, PartialEq, Eq)]
+#[derive(Debug, Clone, Deref, Into, PartialEq, Eq)]
 pub struct DogeosChainSpec {
     #[deref]
     pub inner: ChainSpec,
@@ -117,6 +117,11 @@ pub struct DogeosChainSpec {
 }
 
 impl DogeosChainSpec {
+    /// Creates a chain spec with its inherited Scroll configuration.
+    pub const fn new(inner: ChainSpec, config: ScrollChainConfig) -> Self {
+        Self { inner, config }
+    }
+
     /// Builds a supported Feynman+ custom chain from its genesis document.
     pub fn from_custom_genesis(genesis: Genesis) -> Self {
         let config = ScrollChainConfig::try_from(&genesis.config.extra_fields)
@@ -352,6 +357,8 @@ fn make_genesis_header(genesis: &Genesis) -> Header {
         blob_gas_used: None,
         excess_blob_gas: None,
         requests_hash: None,
+        block_access_list_hash: None,
+        slot_number: None,
         ..Default::default()
     }
 }

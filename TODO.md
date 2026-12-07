@@ -117,7 +117,7 @@ This list tracks the remaining work required to qualify and cut over to the stan
   - Run continuously for thousands of blocks with restart checkpoints.
 
 - [x] **Verify CI on the remote repository.**
-  - `.github/workflows/ci.yml` runs on Rust 1.93.0 and requires formatting, dependency
+  - `.github/workflows/ci.yml` runs on Rust 1.99.1 and requires formatting, dependency
     provenance, fixture integrity, workspace tests, Clippy with warnings denied, and
     no-default-features checks; the RocksDB durability audit is a required gate.
   - Remaining: attach a green remote-run URL as a qualification record.

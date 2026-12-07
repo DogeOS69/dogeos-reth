@@ -2,8 +2,8 @@
 
 use alloy_consensus::BlockHeader;
 use alloy_eips::{
-    eip4844::{BlobAndProofV1, BlobAndProofV2},
-    eip7594::BlobTransactionSidecarVariant,
+    eip4844::{BlobAndProofV1, BlobAndProofV2, BlobCellsAndProofsV1},
+    eip7594::{BlobCellMask, BlobTransactionSidecarVariant},
 };
 use alloy_primitives::{Address, B256, TxHash, map::AddressSet};
 use dogeos_chainspec::{ChainConfig, ScrollChainConfig};
@@ -22,6 +22,7 @@ use reth_transaction_pool::{
     GetPooledTransactionLimit, NewBlobSidecar, NewTransactionEvent, PoolResult, PoolSize,
     PoolTransaction, PropagatedTransactions, TransactionEvents, TransactionListenerKind,
     TransactionOrigin, TransactionPool, TransactionPoolExt, ValidPoolTransaction,
+    blobstore::BlobStore,
 };
 use std::{fmt, future::Future, sync::Arc};
 use tokio::sync::mpsc::Receiver;
@@ -68,8 +69,10 @@ where
             return Ok(0);
         }
         let state = self.client.state_by_block_hash(hash)?;
-        ScrollBaseFeeProvider::new(self.client.chain_spec())
-            .predict_next_block_base_fee(&mut StateProviderDatabase::new(state), &header)
+        ScrollBaseFeeProvider::new(self.client.chain_spec()).predict_next_block_base_fee(
+            &mut StateProviderDatabase::new(reth_storage_api::EvmStateProviderAdapter(state)),
+            &header,
+        )
     }
 
     fn pending_base_fee(&self, hash: B256) -> u64 {
@@ -206,6 +209,7 @@ where
         fn queued_transactions(&self) -> Vec<Arc<ValidPoolTransaction<Self::Transaction>>>;
         fn pending_and_queued_txn_count(&self) -> (usize, usize);
         fn all_transactions(&self) -> AllPoolTransactions<Self::Transaction>;
+        fn all_transactions_by_sender(&self, sender: Address) -> AllPoolTransactions<Self::Transaction>;
         fn all_transaction_hashes(&self) -> Vec<TxHash>;
         fn remove_transactions(
             &self,
@@ -285,6 +289,15 @@ where
             &self,
             versioned_hashes: &[B256],
         ) -> Result<Vec<Option<BlobAndProofV2>>, BlobStoreError>;
+        fn get_blobs_for_versioned_hashes_v4(
+            &self, versioned_hashes: &[B256], cell_mask: BlobCellMask,
+        ) -> Result<Vec<Option<BlobCellsAndProofsV1>>, BlobStoreError>;
+        fn has_blobs_for_versioned_hashes(&self, versioned_hashes: &[B256]) -> Result<Vec<bool>, BlobStoreError>;
+        fn blob_store(&self) -> Box<dyn BlobStore>;
+    }
+
+    fn retain_contains<A: HandleMempoolData>(&self, announcement: &mut A) {
+        self.inner.retain_contains(announcement);
     }
 
     fn retain_unknown<A: HandleMempoolData>(&self, announcement: &mut A) {

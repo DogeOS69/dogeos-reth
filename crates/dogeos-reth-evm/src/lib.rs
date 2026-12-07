@@ -176,6 +176,10 @@ where
         &self.block
     }
 
+    fn cfg_env(&self) -> &revm::context::CfgEnv<Self::Spec> {
+        &self.cfg
+    }
+
     fn chain_id(&self) -> u64 {
         self.cfg.chain_id
     }
@@ -283,7 +287,7 @@ impl<P: ScrollPrecompilesFactory> EvmFactory for ScrollEvmFactory<P> {
     type Evm<DB: Database, I: Inspector<ScrollContext<DB>>> = ScrollEvm<DB, I, Self::Precompiles>;
     type Context<DB: Database> = ScrollContext<DB>;
     type Tx = ScrollTransactionIntoTxEnv<TxEnv>;
-    type Error<DBError: core::error::Error + Send + Sync + 'static> = EVMError<DBError>;
+    type Error<DBError: revm::database_interface::DBErrorMarker> = EVMError<DBError>;
     type HaltReason = HaltReason;
     type Spec = ScrollSpecId;
     type BlockEnv = BlockEnv;

@@ -21,7 +21,7 @@ use revm::{
 /// Reading every original slot before committing is important for witness generation and for
 /// preserving the revert information accumulated by [`revm::database::State`].
 ///
-/// Returns the committed state update so the executor can forward it to state hooks.
+/// Returns the committed state update. Database commit hooks observe the update directly.
 ///
 /// `storage` must not yield the same slot twice. Each entry is inserted into the account's
 /// storage map, so a repeated slot would silently keep only the last value yielded.
@@ -43,7 +43,11 @@ where
         let original_value = db.storage(address, slot)?;
         account.storage.insert(
             slot,
-            EvmStorageSlot::new_changed(original_value, present_value, 0),
+            EvmStorageSlot::new_changed(
+                original_value,
+                present_value,
+                revm::state::TransactionId::ZERO,
+            ),
         );
     }
 

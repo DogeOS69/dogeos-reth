@@ -11,15 +11,14 @@ use crate::{
     },
 };
 
-use alloc::{boxed::Box, format, vec::Vec};
+use alloc::{format, vec::Vec};
 use alloy_consensus::{Transaction, TxReceipt, Typed2718};
 use alloy_eips::Encodable2718;
 use alloy_evm::{
     Database, Evm, EvmFactory, FromRecoveredTx, FromTxWithEncoded, RecoveredTx,
     block::{
         BlockExecutionError, BlockExecutionResult, BlockExecutor, BlockExecutorFactory,
-        BlockExecutorFor, BlockValidationError, ExecutableTx, OnStateHook, StateChangeSource,
-        StateDB, TxResult,
+        BlockValidationError, ExecutableTx, GasOutput, StateDB, TxResult,
     },
 };
 use alloy_primitives::{B256, U256};
@@ -48,7 +47,7 @@ pub struct ScrollTxResult<H> {
     pub tx_type: u8,
 }
 
-impl<H> TxResult for ScrollTxResult<H> {
+impl<H: Send + 'static> TxResult for ScrollTxResult<H> {
     type HaltReason = H;
 
     fn result(&self) -> &revm::context::result::ResultAndState<H> {
@@ -72,14 +71,9 @@ pub struct ScrollBlockExecutionCtx {
 
 /// Block executor for Scroll.
 ///
-/// # State hooks
-///
-/// A hook installed with `set_state_hook` sees every pre-block hard-fork transition reported with
-/// the [`StateChangePreBlockSource::BlockHashesContract`](alloy_evm::block::StateChangePreBlockSource::BlockHashesContract)
-/// source, because alloy has no rollup transition variant. That includes updates to accounts
-/// other than the EIP-2935 contract, such as the gas price oracle, NativeDogeToken or the L2
-/// message queue. The source is only a phase label: use the state payload, and do not filter or
-/// attribute updates by this source. A transition block may report it more than once.
+/// State hooks are installed on the underlying [`revm::database::State`]. Every transaction,
+/// system call and protocol transition commits through that database, so each update is reported
+/// once, in execution order.
 #[derive(Debug)]
 pub struct ScrollBlockExecutor<Evm, R: ScrollReceiptBuilder, Spec> {
     /// Spec.
@@ -203,10 +197,9 @@ where
             .dogeos_fork_activation(DogeosHardfork::Feynman)
             .active_at_timestamp(self.evm.block().timestamp().to())
         {
-            let state = apply_feynman_hard_fork(self.evm.db_mut()).map_err(|err| {
+            apply_feynman_hard_fork(self.evm.db_mut()).map_err(|err| {
                 BlockExecutionError::msg(format!("error occurred at Feynman fork: {err:?}"))
             })?;
-            self.system_caller.on_pre_block_state(&state);
         }
 
         // apply gas oracle predeploy upgrade at GalileoV2 transition block.
@@ -216,10 +209,9 @@ where
             .dogeos_fork_activation(DogeosHardfork::GalileoV2)
             .active_at_timestamp(self.evm.block().timestamp().to())
         {
-            let state = apply_galileo_v2_hard_fork(self.evm.db_mut()).map_err(|err| {
+            apply_galileo_v2_hard_fork(self.evm.db_mut()).map_err(|err| {
                 BlockExecutionError::msg(format!("error occurred at GalileoV2 fork: {err:?}"))
             })?;
-            self.system_caller.on_pre_block_state(&state);
         }
 
         // inject NativeDogeToken predeploy at Tsuki transition block.
@@ -229,10 +221,9 @@ where
             .dogeos_fork_activation(DogeosHardfork::Tsuki)
             .active_at_timestamp(self.evm.block().timestamp().to())
         {
-            let state = apply_tsuki_hard_fork(self.evm.db_mut()).map_err(|err| {
+            apply_tsuki_hard_fork(self.evm.db_mut()).map_err(|err| {
                 BlockExecutionError::msg(format!("error occurred at Tsuki fork: {err:?}"))
             })?;
-            self.system_caller.on_pre_block_state(&state);
         }
 
         // replace the legacy withdrawal queue code (Chikyu-genesis networks only, see
@@ -241,10 +232,9 @@ where
             .spec
             .is_tsuki_v2_active_at_timestamp(self.evm.block().timestamp().to())
         {
-            let state = apply_tsuki_v2_hard_fork(self.evm.db_mut()).map_err(|err| {
+            apply_tsuki_v2_hard_fork(self.evm.db_mut()).map_err(|err| {
                 BlockExecutionError::msg(format!("error occurred at TsukiV2 fork: {err:?}"))
             })?;
-            self.system_caller.on_pre_block_state(&state);
         }
 
         // apply eip-2935.
@@ -313,17 +303,14 @@ where
         })
     }
 
-    fn commit_transaction(&mut self, output: Self::Result) -> Result<u64, BlockExecutionError> {
+    fn commit_transaction(&mut self, output: Self::Result) -> GasOutput {
         let ScrollTxResult {
             result: revm::context::result::ResultAndState { result, state },
             l1_fee,
             tx_type,
         } = output;
 
-        self.system_caller
-            .on_state(StateChangeSource::Transaction(self.receipts.len()), &state);
-
-        let gas_used = result.gas_used();
+        let gas_used = result.gas().tx_gas_used();
         self.gas_used += gas_used;
 
         let ctx = ReceiptBuilderCtx::<E> {
@@ -336,7 +323,7 @@ where
 
         self.evm.db_mut().commit(state);
 
-        Ok(gas_used)
+        GasOutput::new(gas_used)
     }
 
     fn finish(self) -> Result<(Self::Evm, BlockExecutionResult<R::Receipt>), BlockExecutionError> {
@@ -349,10 +336,6 @@ where
                 blob_gas_used: 0,
             },
         ))
-    }
-
-    fn set_state_hook(&mut self, hook: Option<Box<dyn OnStateHook>>) {
-        self.system_caller.set_state_hook(hook);
     }
 
     fn evm_mut(&mut self) -> &mut Self::Evm {
@@ -454,6 +437,9 @@ where
     Self: 'static,
 {
     type EvmFactory = ScrollEvmFactory<P>;
+    type TxExecutionResult = ScrollTxResult<<Self::EvmFactory as EvmFactory>::HaltReason>;
+    type Executor<'a, DB: StateDB, I: Inspector<<Self::EvmFactory as EvmFactory>::Context<DB>>> =
+        ScrollBlockExecutor<<Self::EvmFactory as EvmFactory>::Evm<DB, I>, &'a R, Spec>;
     type ExecutionCtx<'a> = ScrollBlockExecutionCtx;
     type Transaction = R::Transaction;
     type Receipt = R::Receipt;
@@ -466,10 +452,10 @@ where
         &'a self,
         evm: <Self::EvmFactory as EvmFactory>::Evm<DB, I>,
         ctx: Self::ExecutionCtx<'a>,
-    ) -> impl BlockExecutorFor<'a, Self, DB, I>
+    ) -> Self::Executor<'a, DB, I>
     where
-        DB: StateDB + 'a,
-        I: Inspector<<Self::EvmFactory as EvmFactory>::Context<DB>> + 'a,
+        DB: StateDB,
+        I: Inspector<<Self::EvmFactory as EvmFactory>::Context<DB>>,
     {
         ScrollBlockExecutor::new(evm, ctx, self.spec.clone(), &self.receipt_builder)
     }
@@ -483,7 +469,8 @@ mod tests {
         TX_L1_FEE_PRECISION_U256, WITHDRAW_TRIE_ROOT_SLOT,
         system_contracts::L1_GAS_PRICE_ORACLE_ADDRESS,
     };
-    use alloy_evm::{EvmEnv, block::StateChangePreBlockSource};
+    use alloc::boxed::Box;
+    use alloy_evm::{EvmEnv, block::OnStateHook};
     use alloy_primitives::{Address, Bytes, keccak256};
     use dogeos_chainspec::{
         DOGEOS_CHIKYU, DOGEOS_MAINNET, DogeosChainSpec, DogeosChainSpecBuilder,
@@ -507,15 +494,15 @@ mod tests {
         atomic::{AtomicUsize, Ordering},
     };
 
-    type RecordedUpdates = Arc<Mutex<Vec<(StateChangeSource, Vec<Address>)>>>;
+    type RecordedUpdates = Arc<Mutex<Vec<Vec<Address>>>>;
 
     fn recording_hook() -> (RecordedUpdates, Box<dyn OnStateHook>) {
         let updates = Arc::new(Mutex::new(Vec::new()));
         let hook_updates = Arc::clone(&updates);
-        let hook = Box::new(move |source, state: &EvmState| {
+        let hook = Box::new(move |state: EvmState| {
             let mut keys = state.keys().copied().collect::<Vec<_>>();
             keys.sort_unstable();
-            hook_updates.lock().unwrap().push((source, keys));
+            hook_updates.lock().unwrap().push(keys);
         });
         (updates, hook)
     }
@@ -631,21 +618,15 @@ mod tests {
             .db_mut()
             .load_cache_account(second)
             .unwrap();
-        executor.set_state_hook(Some(hook));
+        executor.evm_mut().db_mut().set_state_hook(Some(hook));
 
-        executor
-            .commit_transaction(transaction_result(first))
-            .unwrap();
-        executor
-            .commit_transaction(transaction_result(second))
-            .unwrap();
+        executor.commit_transaction(transaction_result(first));
+        executor.commit_transaction(transaction_result(second));
 
         let updates = updates.lock().unwrap();
         assert_eq!(updates.len(), 2);
-        assert!(matches!(updates[0].0, StateChangeSource::Transaction(0)));
-        assert_eq!(updates[0].1, [first]);
-        assert!(matches!(updates[1].0, StateChangeSource::Transaction(1)));
-        assert_eq!(updates[1].1, [second]);
+        assert_eq!(updates[0], [first]);
+        assert_eq!(updates[1], [second]);
     }
 
     #[test]
@@ -657,19 +638,31 @@ mod tests {
             ScrollRethReceiptBuilder,
         );
         let (updates, hook) = recording_hook();
-        executor.set_state_hook(Some(hook));
+        executor.evm_mut().db_mut().set_state_hook(Some(hook));
 
         executor.apply_pre_execution_changes().unwrap();
 
         let updates = updates.lock().unwrap();
-        assert!(!updates.is_empty());
-        assert!(updates.iter().all(|(source, _)| matches!(
-            source,
-            StateChangeSource::PreBlock(StateChangePreBlockSource::BlockHashesContract)
-        )));
+        // Feynman and GalileoV2 each update the oracle; Tsuki updates NativeDOGE. Each
+        // transition must reach the database hook exactly once (there is no blockhash call at 0).
+        assert_eq!(updates.len(), 3);
+        assert_eq!(
+            updates
+                .iter()
+                .filter(|keys| keys.contains(&L1_GAS_PRICE_ORACLE_ADDRESS))
+                .count(),
+            2
+        );
+        assert_eq!(
+            updates
+                .iter()
+                .filter(|keys| keys.contains(&NATIVE_DOGE_TOKEN_ADDRESS))
+                .count(),
+            1
+        );
         let keys = updates
             .iter()
-            .flat_map(|(_, keys)| keys.iter().copied())
+            .flat_map(|keys| keys.iter().copied())
             .collect::<Vec<_>>();
         assert!(keys.contains(&L1_GAS_PRICE_ORACLE_ADDRESS));
         assert!(keys.contains(&NATIVE_DOGE_TOKEN_ADDRESS));
@@ -723,13 +716,13 @@ mod tests {
                 ScrollRethReceiptBuilder,
             );
             let (updates, hook) = recording_hook();
-            executor.set_state_hook(Some(hook));
+            executor.evm_mut().db_mut().set_state_hook(Some(hook));
             executor.apply_pre_execution_changes().unwrap();
             let touched = updates
                 .lock()
                 .unwrap()
                 .iter()
-                .any(|(_, keys)| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS));
+                .any(|keys| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS));
             (touched, executor)
         };
 
@@ -779,7 +772,7 @@ mod tests {
         let code_hash = keccak256(&mainnet_queue);
         let db = executor.evm_mut().db_mut();
         // The witness carries the queue account; the replacement code is a constant of the executor.
-        let record = ExecutionWitnessRecord::from_executed_state(db);
+        let record = record_witness_targets(db);
         assert!(
             record
                 .hashed_state
@@ -823,14 +816,14 @@ mod tests {
         // The next TsukiV2 block on the swapped state leaves the queue alone.
         executor.evm_mut().ctx_mut().block.timestamp = U256::from(tsuki_v2 + 12);
         let (updates, hook) = recording_hook();
-        executor.set_state_hook(Some(hook));
+        executor.evm_mut().db_mut().set_state_hook(Some(hook));
         executor.apply_pre_execution_changes().unwrap();
         assert!(
             !updates
                 .lock()
                 .unwrap()
                 .iter()
-                .any(|(_, keys)| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS))
+                .any(|keys| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS))
         );
         let db = executor.evm_mut().db_mut();
         assert_eq!(
@@ -870,12 +863,15 @@ mod tests {
         );
         let drops = Arc::new(AtomicUsize::new(0));
         let guard = DropCounter(Arc::clone(&drops));
-        executor.set_state_hook(Some(Box::new(move |_, _: &EvmState| {
-            let _ = &guard;
-        })));
+        executor
+            .evm_mut()
+            .db_mut()
+            .set_state_hook(Some(Box::new(move |_: EvmState| {
+                let _ = &guard;
+            })));
         assert_eq!(drops.load(Ordering::Relaxed), 0);
 
-        executor.set_state_hook(None);
+        executor.evm_mut().db_mut().set_state_hook(None);
 
         assert_eq!(drops.load(Ordering::Relaxed), 1);
     }
@@ -890,11 +886,79 @@ mod tests {
         );
     }
 
+    struct RecordedWitness {
+        hashed_state: reth_trie_common::HashedPostState,
+        keys: Vec<Bytes>,
+    }
+
+    // Capture the targets supplied to the proof provider by the public witness API. This keeps
+    // the account/slot/preimage regressions independent of ExecutionWitnessRecord's internals.
+    fn record_witness_targets<DB>(state: &State<DB>) -> RecordedWitness {
+        use reth_storage_api::{HashedPostStateProvider, StateProofProvider};
+        use reth_storage_errors::provider::{ProviderError, ProviderResult};
+        use reth_trie_common::{
+            AccountProof, DecodedMultiProofV2, ExecutionWitnessMode, HashedPostState, MultiProof,
+            MultiProofTargets, MultiProofTargetsV2, TrieInput,
+        };
+
+        #[derive(Default)]
+        struct ProofTargets(Mutex<Option<HashedPostState>>);
+
+        impl HashedPostStateProvider for ProofTargets {
+            fn hashed_post_state(
+                &self,
+                state: &revm::database::BundleState,
+            ) -> ProviderResult<HashedPostState> {
+                Ok(HashedPostState::from_bundle_state::<
+                    reth_trie_common::KeccakKeyHasher,
+                >(&state.state))
+            }
+        }
+        impl StateProofProvider for ProofTargets {
+            fn proof(&self, _: TrieInput, _: Address, _: &[B256]) -> ProviderResult<AccountProof> {
+                Err(ProviderError::UnsupportedProvider)
+            }
+            fn multiproof(&self, _: TrieInput, _: MultiProofTargets) -> ProviderResult<MultiProof> {
+                Err(ProviderError::UnsupportedProvider)
+            }
+            fn multiproof_v2(
+                &self,
+                _: MultiProofTargetsV2,
+                _: bool,
+            ) -> ProviderResult<DecodedMultiProofV2> {
+                Err(ProviderError::UnsupportedProvider)
+            }
+            fn witness(
+                &self,
+                _: TrieInput,
+                target: HashedPostState,
+                mode: ExecutionWitnessMode,
+            ) -> ProviderResult<Vec<Bytes>> {
+                assert_eq!(mode, ExecutionWitnessMode::Legacy);
+                *self.0.lock().unwrap() = Some(target);
+                Ok(Vec::new())
+            }
+        }
+
+        let provider = ProofTargets::default();
+        let witness = ExecutionWitnessRecord::new(state)
+            .into_execution_witness_without_headers(&provider, ExecutionWitnessMode::Legacy)
+            .unwrap();
+        RecordedWitness {
+            hashed_state: provider
+                .0
+                .into_inner()
+                .unwrap()
+                .expect("witness targets were supplied"),
+            keys: witness.keys,
+        }
+    }
+
     /// The slot-101 read has to reach the state an execution witness is recorded from, or
     /// `debug_executionWitness` will not carry the proof the guest needs.
     ///
     /// Returns the recorded witness for the block's pre-execution state.
-    fn witness_after_pre_execution(overhead: Option<u64>) -> ExecutionWitnessRecord {
+    fn witness_after_pre_execution(overhead: Option<u64>) -> RecordedWitness {
         let mut evm = empty_state_evm();
         if let Some(overhead) = overhead {
             set_overhead(evm.db_mut(), overhead);
@@ -906,7 +970,7 @@ mod tests {
             ScrollRethReceiptBuilder,
         );
         executor.apply_pre_execution_changes().unwrap();
-        ExecutionWitnessRecord::from_executed_state(executor.evm_mut().db_mut())
+        record_witness_targets(executor.evm_mut().db_mut())
     }
 
     #[test]

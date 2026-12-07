@@ -550,9 +550,7 @@ mod tests {
     #[test]
     fn pooled_decoding_accepts_eip7702_and_rejects_blob_and_l1_message_types() {
         use crate::TxL1Message;
-        use alloy_consensus::{
-            Sealed, TxEip4844, TxEip4844WithSidecar, TxEip7702, transaction::PooledTransaction,
-        };
+        use alloy_consensus::{Sealed, TxEip4844, TxEip4844WithSidecar, TxEip7702};
         use alloy_eips::{
             eip2718::Encodable2718,
             eip4844::{Blob, BlobTransactionSidecar, Bytes48},
@@ -568,6 +566,11 @@ mod tests {
         assert_eq!(encoded[0], 0x04);
         let decoded = ScrollPooledTransaction::decode_2718(&mut encoded.as_slice()).unwrap();
         assert!(matches!(decoded, ScrollPooledTransaction::Eip7702(_)));
+
+        // Alloy 2.5's PooledTransaction alias now requires Osaka cell proofs. Keep the
+        // original EIP-4844 wire-format oracle explicit; DogeOS rejects both blob families.
+        type PooledTransaction =
+            alloy_consensus::EthereumTxEnvelope<TxEip4844WithSidecar<BlobTransactionSidecar>>;
 
         // Coherent wire-format sidecar; KZG proof verification is outside this decoding test.
         let sidecar = BlobTransactionSidecar {

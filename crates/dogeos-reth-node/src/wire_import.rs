@@ -56,7 +56,8 @@ impl DogeosScrollWireEngineImporter {
             return Ok(None);
         }
         self.blocks_seen.insert(block_key);
-        let payload = <DogeosEngineTypes as PayloadTypes>::block_to_payload(block.seal_slow());
+        let payload =
+            <DogeosEngineTypes as PayloadTypes>::block_to_payload(block.seal_slow(), None);
         Ok(Some(self.engine.new_payload(payload).await?))
     }
 
@@ -110,7 +111,7 @@ mod tests {
 
         let (result, ()) = futures::executor::block_on(async {
             futures::join!(importer.import_event(event), async {
-                let BeaconEngineMessage::NewPayload { payload, tx } =
+                let BeaconEngineMessage::NewPayload { payload, tx, .. } =
                     engine_rx.recv().await.unwrap()
                 else {
                     panic!("expected new-payload message")

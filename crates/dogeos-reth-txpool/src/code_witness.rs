@@ -77,7 +77,9 @@ where
         ));
     }
     let provider = client.state_by_block_hash(parent.hash())?;
-    let mut database = CacheDB::new(StateProviderDatabase::new(provider));
+    let mut database = CacheDB::new(StateProviderDatabase::new(
+        reth_storage_api::EvmStateProviderAdapter(provider),
+    ));
     // Skipping the nonce check alone is insufficient: CREATE derives its address from the account
     // nonce. An isolated overlay lets future-nonce transactions execute at their own nonce.
     database.load_account(transaction.sender())?.info.nonce = transaction.nonce();

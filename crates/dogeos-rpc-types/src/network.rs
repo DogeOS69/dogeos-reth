@@ -5,7 +5,8 @@ use crate::{
 use alloc::{vec, vec::Vec};
 use alloy_consensus::{TxType, error::ValueError};
 use alloy_network::{
-    BuildResult, Network, NetworkWallet, TransactionBuilder, TransactionBuilderError,
+    BuildResult, Network, NetworkTransactionBuilder, NetworkWallet, TransactionBuilder,
+    TransactionBuilderError,
 };
 use alloy_primitives::{Address, Bytes, ChainId, TxKind, U256};
 use alloy_rpc_types_eth::AccessList;
@@ -31,7 +32,7 @@ impl Network for Scroll {
         alloy_rpc_types_eth::Block<Self::TransactionResponse, Self::HeaderResponse>;
 }
 
-impl TransactionBuilder<Scroll> for ScrollTransactionRequest {
+impl TransactionBuilder for ScrollTransactionRequest {
     fn chain_id(&self) -> Option<ChainId> {
         self.as_ref().chain_id()
     }
@@ -128,7 +129,9 @@ impl TransactionBuilder<Scroll> for ScrollTransactionRequest {
     fn set_access_list(&mut self, access_list: AccessList) {
         self.as_mut().set_access_list(access_list);
     }
+}
 
+impl NetworkTransactionBuilder<Scroll> for ScrollTransactionRequest {
     fn complete_type(&self, ty: ScrollTxType) -> Result<(), Vec<&'static str>> {
         if ty == ScrollTxType::L1Message {
             return Err(vec!["L1 message transactions cannot be submitted over RPC"]);
