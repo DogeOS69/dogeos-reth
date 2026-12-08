@@ -110,8 +110,8 @@ passes, and no protocol/genesis fixture is rewritten for this migration.
 Phase B selects Reth v2.11.0 `b9abbcc1b982755baa9021e6874e2e58936ca65f`, evm2
 `66687c18b34d3bdbb899f5eb7605070615c03475` through the upstream DaniPopes redirect,
 and reth-core `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61`. The DogeOS Reth fork is pinned at
-`d0413bccbc0c08829ae42f4d9bc65d8ddddedb51`. The adapter is pinned at
-`bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` in
+`c493a31fcfd415fdf72edcb7b09482d592aeae69`. The adapter is pinned at
+`0b8460dd5c5d28ed3a4259fe792784e9522bb40b` in
 `https://github.com/DogeOS69/dogeos-evm2.git`, based on A2 PR1. The provenance gate
 rejects temporary path overrides. See `DEPENDENCY_AUDIT.md` for real validation evidence
 and remaining security blockers. Engine wire versions, hardfork configuration and
@@ -119,6 +119,11 @@ the DA encoder revision remain unchanged. Witness generation explicitly uses
 Legacy mode, including accepted writes and message-queue witness reads.
 
 ## Phase B exact-commit qualification
+
+The following is historical evidence on Reth `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51` and
+adapter `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1`. The current pins are an identity/documentation
+update to the direct upstream patch queue; no runtime tests were rerun. See
+`DEPENDENCY_AUDIT.md` for the current graph and identical-tree qualification.
 
 Main ran the runtime corpus on pushed node revision
 `5292db93026833c96a4506e4568ef155c99c9cf7` against A1 baseline
@@ -191,7 +196,7 @@ print('7 exact payloads; 7 exact normalized witnesses')
 PYCOMPARE
 ```
 
-The adapter pinned at `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` inherits A2's
+The historical adapter pinned at `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` inherits A2's
 278-fixture qualification against execution-specs revision
 `f368c0abf9953f53ac44a29da8406de40271a8fa`: **269 exact matches, 9 known
 differences, 0 unexpected differences**. The checker still requires the same
@@ -200,9 +205,10 @@ allowance was not widened. The pinned adapter's `README.md` execution-fixture
 commands and `docs/migration.md` describe that separate, bounded qualification.
 Neither that result nor this node corpus claims universal protocol equality.
 
-Hosted CI status reported by the coordinator at this handoff: node CI for the
-tested revision is pending in run `47790057638`, with provenance/fixtures/format
-passed and workspace checking running; adapter CI is green; Reth `cargo-deny`
-reports the four known blockers while other heavy checks remain pending. The four Reth
-blockers and the separate DA zstd 0.13.3 advisory remain unresolved; see
+Historical node `319794a25` workspace CI completed with **SUCCESS** in
+[run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630)
+on the old graph. New-head CI is pending. Historical adapter `bf56` CI was green;
+former Reth `37ceb59` passed compact-codec and remaining build/test checks while
+cargo-deny and its aggregates failed. The four Reth blockers and the separate DA
+zstd 0.13.3 advisory remain unresolved; see
 [the current dependency audit](DEPENDENCY_AUDIT.md#remaining-security-qualification-blockers).

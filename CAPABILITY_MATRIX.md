@@ -5,6 +5,13 @@ This checklist retains the Phase 0 and A1 qualification history. Phase B uses Re
 blockers are recorded in `DEPENDENCY_AUDIT.md`; historical runtime transcripts
 below do not establish Phase B runtime parity.
 
+The current pin update changes only source identities/documentation to consume
+the direct upstream Reth patch queue. The results below remain historical on the
+old graph, with exact pins in `DEPENDENCY_AUDIT.md`; no runtime tests were rerun.
+Historical node `319794a25` workspace CI succeeded in
+[run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630).
+New-head CI remains pending.
+
 Run `scripts/verify-workspace.sh` with Rust 1.100.0 for formatting, exact source
 provenance, frozen fixture integrity, RocksDB durability source inspection,
 all-target checks/tests/Clippy, and explicit feature selection. At node revision

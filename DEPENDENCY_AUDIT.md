@@ -10,8 +10,8 @@ from the node dependency graph. A1 remains an external differential oracle.
 | Component | Selection |
 | --- | --- |
 | Upstream Reth | v2.11.0 / `b9abbcc1b982755baa9021e6874e2e58936ca65f` |
-| DogeOS Reth compatibility fork | `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51` |
-| DogeOS evm2 adapter | `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` |
+| DogeOS Reth compatibility fork | `c493a31fcfd415fdf72edcb7b09482d592aeae69` |
+| DogeOS evm2 adapter | `0b8460dd5c5d28ed3a4259fe792784e9522bb40b` |
 | evm2 / macros / inspectors | `66687c18b34d3bdbb899f5eb7605070615c03475` |
 | Reth core crates | `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61` / API 0.8.2 |
 | Alloy API | 2.5.0 |
@@ -19,6 +19,13 @@ from the node dependency graph. A1 remains an external differential oracle.
 | alloy-trie | 0.9.9 |
 | curve25519-dalek | 5.1.0 |
 | DA encoder | `54929786434f00efd00431517a332f1ec8ca58d4` (unchanged) |
+
+Reth PR #26 is a ported patch queue directly on upstream v2.11.0, targeting
+`reth-v2.11.0-base`, without A1 ancestry. This update changes source identity and
+documentation only. Reth code/configuration/test blobs match former head
+`37ceb59e2716219d0ae1246285f7c850c3f9fc05`; only its audit document differs.
+The adapter changes only its Reth pin, lock source identity and documentation.
+Package versions, features, source URLs, node implementation and fixtures are unchanged.
 
 Consumers must repeat root patches: dependency manifests do not propagate their
 `[patch]` tables. The node mirrors the five reth-core patches and redirects
@@ -63,7 +70,9 @@ establish a passing security audit.
 
 ## Validation evidence
 
-The final tested node revision is
+The historical tested graph used Reth `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51` and
+adapter `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1`. Its tests and runtime corpus were not
+rerun for this identity-only update. The final tested node revision is
 `5292db93026833c96a4506e4568ef155c99c9cf7`. Qualification used Rust **1.100.0**,
 debug info disabled, three Cargo jobs and `target-node`.
 
@@ -105,12 +114,10 @@ CARGO_TARGET_DIR=target-node CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
 
 ## Hosted CI status at this handoff
 
-The coordinator reported node CI on `5292db93026833c96a4506e4568ef155c99c9cf7`
-in hosted run **47790057638**: provenance, fixtures and formatting **passed**;
-workspace checking is **running**, so the overall node result remains pending.
-Adapter CI is **green**. Reth `cargo-deny` fails on the four known dependency
-blockers, with other heavy Reth checks still **pending**.
-These hosted statuses are separate from the successful local qualification.
-The Reth implementation pin remains `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51`;
-a later CI-only workflow head does not change either consumer's implementation
-source. Security qualification remains blocked as described above.
+Historical node CI for `319794a25` completed with workspace **SUCCESS** in
+[run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630),
+on the old graph recorded above. Historical adapter `bf56` CI was green. Former
+Reth head `37ceb59` completed 30 SUCCESS / 8 SKIPPED / 3 FAILURE: compact-codec
+and all remaining build/test checks passed; cargo-deny and its two aggregates
+failed on the four known blockers. These results do not validate the new pins;
+new-head CI remains pending. Security qualification remains blocked.

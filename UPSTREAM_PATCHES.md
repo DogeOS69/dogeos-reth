@@ -1,11 +1,12 @@
 # Upstream patch allowlist
 
 Phase B uses official Reth **v2.11.0**
-`b9abbcc1b982755baa9021e6874e2e58936ca65f`, merged with the reviewed A1
-compatibility stack. The DogeOS fork is pinned at `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51` in
+`b9abbcc1b982755baa9021e6874e2e58936ca65f` as the direct base of a ported
+compatibility patch queue, without A1 ancestry. PR #26 targets `reth-v2.11.0-base`.
+The DogeOS fork is pinned at `c493a31fcfd415fdf72edcb7b09482d592aeae69` in
 `https://github.com/DogeOS69/reth.git`. Its `UPSTREAM_PATCHES.md` records original
 sources, regressions and removal criteria. The DogeOS adapter is pinned at
-`bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1` in `DogeOS69/dogeos-evm2`.
+`0b8460dd5c5d28ed3a4259fe792784e9522bb40b` in `DogeOS69/dogeos-evm2`.
 
 | Retained group | Required behavior |
 | --- | --- |
@@ -54,7 +55,8 @@ rewind behavior and runtime differential replay remain independent gates. The
 four remaining Reth dependency blockers and the DA zstd 0.13.3 advisory remain
 unresolved security qualification blockers; no ignore or exception is added.
 
-Local qualification on node `5292db93026833c96a4506e4568ef155c99c9cf7` passed
+Historical qualification on the old graph (pins in `DEPENDENCY_AUDIT.md`) at node
+`5292db93026833c96a4506e4568ef155c99c9cf7` passed
 **305 tests, 0 failed, 0 ignored**, with the full workspace verification script.
 Main's generator exited 0 and all seven complete payload JSON values plus all
 seven normalized witnesses matched A1
@@ -69,9 +71,9 @@ fixtures and its unchanged **12-field allowance**. The node EVM suite passes 76
 native tests. These are bounded qualification results; broader historical replay,
 trace, crash/recovery and performance work remain open.
 
-Coordinator-reported hosted CI status at this handoff: node run `47790057638`
-on `5292db930` has provenance/fixtures/format passed and workspace checking
-running; its overall result is pending. Adapter CI is green; Reth `cargo-deny`
-fails on four known blockers with other heavy checks pending. Later CI-only Reth changes do not change the node/adapter pin
-`d0413bccbc0c08829ae42f4d9bc65d8ddddedb51`. The existing security blockers remain
-recorded without an exception or ignored advisory.
+Historical node `319794a25` workspace CI succeeded in
+[run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630).
+New-head CI remains pending. This update changes only source identities and
+documentation; the historical tests/runtime evidence above was not rerun. See
+`DEPENDENCY_AUDIT.md` for identical-tree qualification and historical Reth CI.
+The existing security blockers remain recorded without new exceptions or ignores.
