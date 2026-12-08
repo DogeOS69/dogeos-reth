@@ -2,17 +2,17 @@
 
 Phase B uses official Reth **v2.11.0**
 `b9abbcc1b982755baa9021e6874e2e58936ca65f` as the direct base of a ported
-compatibility patch queue, without A1 ancestry. PR #26 targets `reth-v2.11.0-base`.
-The DogeOS fork is pinned at `c493a31fcfd415fdf72edcb7b09482d592aeae69` in
-`https://github.com/DogeOS69/reth.git`. Its `UPSTREAM_PATCHES.md` records original
+compatibility patch queue, without A1 ancestry. The node pins canonical DogeOS
+`reth-v2.11.0` at the merged PR #26 revision
+`a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`. Its `UPSTREAM_PATCHES.md` records original
 sources, regressions and removal criteria. The DogeOS adapter is pinned at
-`0b8460dd5c5d28ed3a4259fe792784e9522bb40b` in `DogeOS69/dogeos-evm2`.
+`43eec80b04efbffe4939eb52cdbff4012d71df76` in `DogeOS69/dogeos-evm2`.
 
 | Retained group | Required behavior |
 | --- | --- |
-| Downloaded-header transformation | Run the asynchronous compatibility transform after raw peer heuristics and before validation/persistence; preserve serving and error behavior. |
+| Downloaded-header transformation | Run the asynchronous compatibility transform after raw peer heuristics and before validation/persistence. Cancel abandoned transforms and preserve serving and error behavior. |
 | State-dependent import validation | Read the resolved parent's post-state before serial/parallel/staged execution; preserve batch-cache reads and rejecting-hook order. |
-| Canonical rewind preparation and completion | Reconstruct the ancestor before tracking it; complete disk removal before publishing VALID or starting payload work. |
+| Canonical rewind preparation and completion | Reconstruct the ancestor before tracking it. Complete disk removal before publishing VALID or starting payload work. Stop the engine on a wait or completion error. |
 | Runtime certificates and compatible dependency fixes | Preserve reviewed trust packaging and compatible fixes; keep unresolved security findings visible. |
 
 The old trie seek boundary patch is already included upstream in 2.11. RocksDB
@@ -51,9 +51,9 @@ CARGO_TARGET_DIR=target-node CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
 
 The source guard rejects local integration paths and all unreviewed git sources.
 Frozen fixture hashes, Engine/RPC/fee/hash parity, all retained tests, canonical
-rewind behavior and runtime differential replay remain independent gates. The
-four remaining Reth dependency blockers and the DA zstd 0.13.3 advisory remain
-unresolved security qualification blockers; no ignore or exception is added.
+rewind behavior and runtime differential replay remain independent gates. See
+`DEPENDENCY_AUDIT.md` for the fork's accepted advisory risks and the unresolved
+findings in the consumer graph.
 
 Historical qualification on the old graph (pins in `DEPENDENCY_AUDIT.md`) at node
 `5292db93026833c96a4506e4568ef155c99c9cf7` passed
@@ -66,14 +66,14 @@ arrays, preserving duplicates and header order. See
 commands, wrong-fee/pending/simulation/proof/noncanonical-parent coverage and
 local evidence paths. No local runtime artifact replaces a frozen fixture.
 
-The adapter retains A2's **269 exact / 9 known / 0 unexpected** result across 278
-fixtures and its unchanged **12-field allowance**. The node EVM suite passes 76
+The historical adapter qualification retained A2's **269 exact / 9 known /
+0 unexpected** result across 278 fixtures and its unchanged **12-field
+allowance**. The node EVM suite passed 76
 native tests. These are bounded qualification results; broader historical replay,
 trace, crash/recovery and performance work remain open.
 
 Historical node `319794a25` workspace CI succeeded in
 [run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630).
-New-head CI remains pending. This update changes only source identities and
-documentation; the historical tests/runtime evidence above was not rerun. See
-`DEPENDENCY_AUDIT.md` for identical-tree qualification and historical Reth CI.
-The existing security blockers remain recorded without new exceptions or ignores.
+Hosted CI for the refreshed graph remains pending. The historical tests and
+runtime evidence above predate the merged Reth pin. See `DEPENDENCY_AUDIT.md`
+for the tested graph and historical Reth CI.

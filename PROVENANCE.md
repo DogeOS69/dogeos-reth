@@ -107,11 +107,13 @@ original payloads in `node/payloads/1.json` through `7.json`. Existing historica
 oracle/fixture provenance above remains applicable; A1 passes are not Phase B
 passes, and no protocol/genesis fixture is rewritten for this migration.
 
-Phase B selects Reth v2.11.0 `b9abbcc1b982755baa9021e6874e2e58936ca65f`, evm2
-`66687c18b34d3bdbb899f5eb7605070615c03475` through the upstream DaniPopes redirect,
-and reth-core `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61`. The DogeOS Reth fork is pinned at
-`c493a31fcfd415fdf72edcb7b09482d592aeae69`. The adapter is pinned at
-`0b8460dd5c5d28ed3a4259fe792784e9522bb40b` in
+Phase B uses pristine upstream v2.11.0 `b9abbcc1b982755baa9021e6874e2e58936ca65f`
+as the patch queue base. The canonical DogeOS `reth-v2.11.0` branch is pinned
+at the merged PR #26 revision `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`.
+The graph retains evm2 `66687c18b34d3bdbb899f5eb7605070615c03475` through the
+upstream DaniPopes redirect and reth-core `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61`.
+The adapter is pinned at
+`43eec80b04efbffe4939eb52cdbff4012d71df76` in
 `https://github.com/DogeOS69/dogeos-evm2.git`, based on A2 PR1. The provenance gate
 rejects temporary path overrides. See `DEPENDENCY_AUDIT.md` for real validation evidence
 and remaining security blockers. Engine wire versions, hardfork configuration and
@@ -121,9 +123,8 @@ Legacy mode, including accepted writes and message-queue witness reads.
 ## Phase B exact-commit qualification
 
 The following is historical evidence on Reth `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51` and
-adapter `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1`. The current pins are an identity/documentation
-update to the direct upstream patch queue; no runtime tests were rerun. See
-`DEPENDENCY_AUDIT.md` for the current graph and identical-tree qualification.
+adapter `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1`. These runtime tests
+predate the merged Reth pin. See `DEPENDENCY_AUDIT.md` for the selected graph.
 
 Main ran the runtime corpus on pushed node revision
 `5292db93026833c96a4506e4568ef155c99c9cf7` against A1 baseline
@@ -209,6 +210,7 @@ Historical node `319794a25` workspace CI completed with **SUCCESS** in
 [run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630)
 on the old graph. New-head CI is pending. Historical adapter `bf56` CI was green;
 former Reth `37ceb59` passed compact-codec and remaining build/test checks while
-cargo-deny and its aggregates failed. The four Reth blockers and the separate DA
-zstd 0.13.3 advisory remain unresolved; see
+cargo-deny and its aggregates failed under the policy in effect at that revision.
+The consumer's unresolved findings, including the separate DA zstd 0.13.3 advisory,
+are listed in
 [the current dependency audit](DEPENDENCY_AUDIT.md#remaining-security-qualification-blockers).

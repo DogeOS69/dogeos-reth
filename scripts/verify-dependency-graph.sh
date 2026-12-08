@@ -45,9 +45,9 @@ def single(name, version=None, source=None):
 
 
 reth = immutable_source(dependencies["reth-node-builder"], "Reth")
-require(reth == "git+https://github.com/DogeOS69/reth.git?rev=c493a31fcfd415fdf72edcb7b09482d592aeae69#c493a31fcfd415fdf72edcb7b09482d592aeae69", "Reth differs from the reviewed Phase B fork")
+require(reth == "git+https://github.com/DogeOS69/reth.git?rev=a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5#a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5", "Reth differs from the reviewed Phase B fork")
 adapter = immutable_source(dependencies["dogeos-evm2"], "dogeos-evm2")
-require(adapter == "git+https://github.com/DogeOS69/dogeos-evm2.git?rev=0b8460dd5c5d28ed3a4259fe792784e9522bb40b#0b8460dd5c5d28ed3a4259fe792784e9522bb40b", "adapter differs from the reviewed Phase B source")
+require(adapter == "git+https://github.com/DogeOS69/dogeos-evm2.git?rev=43eec80b04efbffe4939eb52cdbff4012d71df76#43eec80b04efbffe4939eb52cdbff4012d71df76", "adapter differs from the reviewed Phase B source")
 evm2 = "git+https://github.com/DaniPopes/evm2?rev=66687c18b34d3bdbb899f5eb7605070615c03475#66687c18b34d3bdbb899f5eb7605070615c03475"
 core = "git+https://github.com/paradigmxyz/reth-core?rev=275ce4cf5befeb9f1e8acd935ff2882d2d25fc61#275ce4cf5befeb9f1e8acd935ff2882d2d25fc61"
 da = "git+https://github.com/scroll-tech/da-codec?rev=54929786434f00efd00431517a332f1ec8ca58d4#54929786434f00efd00431517a332f1ec8ca58d4"

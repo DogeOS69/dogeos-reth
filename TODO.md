@@ -11,13 +11,13 @@ baseline and local evidence paths are recorded in
 dependency security blockers plus DA zstd 0.13.3 remain recorded;
 no audit exception or protocol migration is included.
 
-The current source-pin update changes only identity/documentation; historical
-qualification below was not rerun. Exact old/current graph pins and identical-tree
-qualification are recorded in `DEPENDENCY_AUDIT.md`. New-head CI remains pending.
+The historical qualification below predates the merged Reth pin.
+`DEPENDENCY_AUDIT.md` records the tested and selected graphs. Hosted CI for the
+refreshed graph remains pending.
 
-The node's 76 native EVM tests passed on the historical graph. The pinned adapter
-retains A2's 278-fixture
-result (**269 exact, 9 known, 0 unexpected**) with the unchanged 12-field
+The node's 76 native EVM tests passed on the historical graph. The historical
+adapter qualification retained A2's 278-fixture result (**269 exact, 9 known,
+0 unexpected**) with the unchanged 12-field
 allowance for synthetic balance-overflow cases. This and the seven-block replay
 do not close the broader historical replay, crash/recovery, rollup-driver or
 performance items below.
@@ -44,14 +44,13 @@ This list tracks the remaining work required to qualify and cut over to the stan
     Historical replay through the transitions remains a separate qualification item below.
 
 - [x] **Integrate the RocksDB synchronous-write durability fix.**
-  - The selected `DogeOS69/reth` revision `972366a0bfc11cf6a0d5dc79d5e779cd81e32232`
-    contains the exact backport of upstream Reth PR #23603 beneath the temporary, reviewed
+  - The historical Reth v2.0 pin `972366a0bfc11cf6a0d5dc79d5e779cd81e32232`
+    contained the exact backport of upstream Reth PR #23603 beneath the temporary, reviewed
     inbound/downloaded-header-only transform hook and the generic EIP-3607 empty-code sender
     backport from upstream PR #26644. The Composite-RPC compatibility layer is no longer selected.
-  - The Reth 2 / REVM 36 dependency family and `revm-scroll` branch remain unchanged.
-  - The exact revision, rationale, validation, and removal condition are recorded in
-    [UPSTREAM_PATCHES.md](UPSTREAM_PATCHES.md).
-  - `scripts/audit-rocksdb-durability.sh` passes without weakening the audit.
+  - This backport was qualified with the REVM 36 adapter. Reth v2.11.0 includes
+    synchronous writes upstream. The selected fork and current durability
+    source check are recorded in [UPSTREAM_PATCHES.md](UPSTREAM_PATCHES.md).
 
 - [ ] **Qualify RocksDB crash durability.**
   - Add crash-during-write, restart, and reorg durability tests.
@@ -149,7 +148,7 @@ This list tracks the remaining work required to qualify and cut over to the stan
     on the old graph. Adapter `bf56` CI was green; former Reth `37ceb59` passed
     compact-codec and remaining build/test checks, with cargo-deny and its two
     aggregates failing on the four known blockers.
-  - Remaining: verify new-head CI after the identity-only Reth/adapter pin update.
+  - Remaining: verify new-head CI for the refreshed Reth and adapter pins.
     Security qualification remains blocked independently.
 
 ## P2 — Consumer Migration and Cleanup

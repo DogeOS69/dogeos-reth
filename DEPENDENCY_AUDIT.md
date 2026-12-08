@@ -10,8 +10,8 @@ from the node dependency graph. A1 remains an external differential oracle.
 | Component | Selection |
 | --- | --- |
 | Upstream Reth | v2.11.0 / `b9abbcc1b982755baa9021e6874e2e58936ca65f` |
-| DogeOS Reth compatibility fork | `c493a31fcfd415fdf72edcb7b09482d592aeae69` |
-| DogeOS evm2 adapter | `0b8460dd5c5d28ed3a4259fe792784e9522bb40b` |
+| DogeOS Reth compatibility fork | `reth-v2.11.0` after PR #26 / `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5` |
+| DogeOS evm2 adapter | `43eec80b04efbffe4939eb52cdbff4012d71df76` |
 | evm2 / macros / inspectors | `66687c18b34d3bdbb899f5eb7605070615c03475` |
 | Reth core crates | `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61` / API 0.8.2 |
 | Alloy API | 2.5.0 |
@@ -20,12 +20,13 @@ from the node dependency graph. A1 remains an external differential oracle.
 | curve25519-dalek | 5.1.0 |
 | DA encoder | `54929786434f00efd00431517a332f1ec8ca58d4` (unchanged) |
 
-Reth PR #26 is a ported patch queue directly on upstream v2.11.0, targeting
-`reth-v2.11.0-base`, without A1 ancestry. This update changes source identity and
-documentation only. Reth code/configuration/test blobs match former head
-`37ceb59e2716219d0ae1246285f7c850c3f9fc05`; only its audit document differs.
-The adapter changes only its Reth pin, lock source identity and documentation.
-Package versions, features, source URLs, node implementation and fixtures are unchanged.
+The canonical DogeOS `reth-v2.11.0` branch carries the patch queue from
+PR #26 directly on pristine upstream v2.11.0. Compared with the former pin
+`c493a31fcfd415fdf72edcb7b09482d592aeae69`, it includes header-transform cancellation and
+rewind persistence error handling. The node and adapter select the same Reth
+revision to share Rust type identities. The consumer lockfile changes the git
+source identities of 103 Reth packages and the adapter while retaining all
+package versions, checksums, and dependency edges.
 
 Consumers must repeat root patches: dependency manifests do not propagate their
 `[patch]` tables. The node mirrors the five reth-core patches and redirects
@@ -48,9 +49,13 @@ values. RPC call simulation retains the established zero-L1-fee metadata.
 
 ## Remaining security qualification blockers
 
-The compatible curve25519-dalek 5.1.0 update is selected. Four Reth dependency
-blockers remain: crypto-bigint 0.5.5, chrono, humantime, and pin-utils. Broader
-cryptographic migration and unmaintained-package replacement are deferred.
+The graph retains curve25519-dalek 5.1.0. Reth PR #26's own `deny.toml`
+accepts four unresolved findings involving crypto-bigint 0.5.5, chrono,
+humantime, and pin-utils. Reth's `UPSTREAM_PATCHES.md` records the advisory
+IDs and removal criteria. Reth also updates its own `serde_json` lock to
+1.0.157 for `RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. The node retains
+`serde_json` 1.0.151 and its existing advisory policy. The upstream lock
+and exceptions apply to Reth's workspace.
 
 The unchanged DA encoder requires zstd **0.13.3**, retaining
 [RUSTSEC-2026-0391](https://rustsec.org/advisories/RUSTSEC-2026-0391). Updated
@@ -64,15 +69,14 @@ zstd-safe 8.2.0 plus DA zstd-safe 7.4.0 and zstd-sys 2.1.2+zstd.1.5.7. The
 dependency guard enforces these selections; the DA encoder and its expected
 output are unchanged.
 
-No security exception, audit ignore, fixture relaxation, new hardfork, BAL, or
-slot activation is authorized. Passing compilation and regressions does not
-establish a passing security audit.
+The findings in the consumer graph remain unresolved. Security qualification
+requires separate advisory validation alongside compilation and regressions.
 
 ## Validation evidence
 
 The historical tested graph used Reth `d0413bccbc0c08829ae42f4d9bc65d8ddddedb51` and
 adapter `bf56f7fd0bcaf47846342e1b3c319c1e66cbd4e1`. Its tests and runtime corpus were not
-rerun for this identity-only update. The final tested node revision is
+rerun for the merged Reth pin. The tested node revision is
 `5292db93026833c96a4506e4568ef155c99c9cf7`. Qualification used Rust **1.100.0**,
 debug info disabled, three Cargo jobs and `target-node`.
 
@@ -94,7 +98,7 @@ debug info disabled, three Cargo jobs and `target-node`.
   `eth_simulateV1` behavior, system-config proof coverage in every block,
   overhead changes and noncanonical-parent replay passed.
 
-The pinned adapter also retains A2's **278-fixture** result: **269 exact matches,
+The historical adapter qualification retained A2's **278-fixture** result: **269 exact matches,
 9 known differences, 0 unexpected differences**. The existing allowance remains
 exactly **12 field differences** across the nine synthetic balance-overflow
 cases; every other field is checked. No allowance or golden fixture was changed.
@@ -119,5 +123,6 @@ Historical node CI for `319794a25` completed with workspace **SUCCESS** in
 on the old graph recorded above. Historical adapter `bf56` CI was green. Former
 Reth head `37ceb59` completed 30 SUCCESS / 8 SKIPPED / 3 FAILURE: compact-codec
 and all remaining build/test checks passed; cargo-deny and its two aggregates
-failed on the four known blockers. These results do not validate the new pins;
-new-head CI remains pending. Security qualification remains blocked.
+failed on the four findings under the policy in effect at that revision.
+Hosted validation for the refreshed node graph remains pending. Security
+qualification remains blocked.
