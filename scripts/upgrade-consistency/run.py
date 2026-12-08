@@ -600,26 +600,35 @@ class Testnet:
         )
 
     def pending_and_simulate(self, nodes):
+        parent_timestamp = self.payloads[7]["timestamp"]
         self.collect(
             "canonical/pending", nodes, lambda node: node.rpc("eth_getBlockByNumber", "pending", False),
             validate=lambda value: expect(
                 isinstance(value, dict) and value["number"] == "0x8"
                 and value["parentHash"] == self.payloads[7]["blockHash"]
-                and value["timestamp"] == self.payloads[7]["timestamp"],
+                and value["timestamp"] == parent_timestamp,
                 "Pending RPC did not build a successor with the fixture parent's hash and timestamp",
             ),
         )
+
+        def validate_simulation(value):
+            if len(value) != 1 or len(value[0]["calls"]) != 1:
+                return ["Expected one simulated block with one call"]
+            block = value[0]
+            return expect(
+                block["calls"][0]["status"] == "0x1", "The simulated call did not succeed",
+            ) + expect(
+                block["timestamp"] == parent_timestamp,
+                f"Expected legacy simulation timestamp {parent_timestamp}, got {block['timestamp']}",
+            )
+
         self.collect(
             "canonical/simulate", nodes,
             lambda node: node.rpc("eth_simulateV1", {
                 "blockStateCalls": [{"calls": [{"from": SENDER, "to": RECIPIENT, "value": "0x1"}]}],
                 "validation": False,
             }, "latest"),
-            validate=lambda value: expect(
-                len(value) == 1 and len(value[0]["calls"]) == 1
-                and value[0]["timestamp"] == self.payloads[7]["timestamp"]
-                and value[0]["calls"][0]["status"] == "0x1", "The simulation did not execute successfully",
-            ),
+            validate=validate_simulation,
         )
 
     def persistence(self, nodes, number, stage, offsets):
