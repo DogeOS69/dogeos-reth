@@ -16,7 +16,7 @@ rejects `evm2` packages and features.
 
 | Component | Selection |
 | --- | --- |
-| Reth | v2.8.1 plus required DogeOS patches / `60a17131bc22aa78b0dccd654b96436834a4fe3c` |
+| Reth | DogeOS `reth-v2.8.1` after PR #25 / `a4fa1c2dc4a97264af1078b6f412f27db07cb53c` |
 | REVM | `43.0.3` |
 | `revm-scroll` | REVM 43 execution adapter / `77a60901f189bce47d9dcc69df7d471293acdabf` |
 | Alloy API family | `2.5.0` |
@@ -26,6 +26,13 @@ rejects `evm2` packages and features.
 | alloy-trie | `0.9.8` (Reth v2.8.1 lockfile selection) |
 | discv5 | `7663c00ee0837ea98547caaedede95d9d6736f4d` (upstream v2.8.1 dependency) |
 | da-codec | `54929786434f00efd00431517a332f1ec8ca58d4` (unchanged) |
+
+The canonical DogeOS branch includes the patch queue based on pristine upstream
+v2.8.1 (`d763342fa185e4e90ee79dc65f6a5706168b0bcb`). Compared with the
+previous production pin `60a17131bc22aa78b0dccd654b96436834a4fe3c`, the
+merged pin includes scoped lint corrections, rewind persistence error handling
+and header-transform cancellation. The consumer lockfile changes only Reth git
+source identities. Earlier build and runtime qualification predates this pin.
 
 Both fork dependencies use immutable remote git revisions. The manifests,
 lockfile and exact source allowlist must agree. Local/path overrides, unpublished
@@ -45,9 +52,7 @@ an explicit addition to the source allowlist, not a git-source wildcard.
 
 The selected Reth source includes five retained compatibility patch groups plus
 follow-up dependency updates, behavior-preserving lint corrections and CI workflow
-gating; its changes are not limited to the five retained groups. This consumer
-updates only the following registry package versions and checksums, preserving
-all existing dependency edges and the execution family above:
+gating. This consumer retains the previously selected versions below.
 
 | Package | Consumer lockfile selection |
 | --- | --- |
@@ -62,21 +67,23 @@ pin, while its own lockfile selects zstd 0.13.4 (and 0.14.3 in the separate
 version family). A dependency's lockfile does not control this workspace.
 No zstd 0.14 / zstd-safe 8 branch is present in this consumer lockfile.
 
-This migration retains the current dependency stack; broader remediation is
-deferred. The five remaining Reth dependency blockers are `crypto-bigint`
-0.5.5, `curve25519-dalek` 4.1.3, `chrono`, `humantime` and `pin-utils`, as recorded
-in the selected Reth source's `UPSTREAM_PATCHES.md`. Separately, this node retains
+Reth PR #25's own `deny.toml` accepts five unresolved findings involving
+`crypto-bigint` 0.5.5, `curve25519-dalek` 4.1.3, `chrono`, `humantime` and
+`pin-utils`. Its `UPSTREAM_PATCHES.md` records the advisory IDs and removal
+criteria. Reth also updates its own `serde_json` lock to 1.0.157 for
+`RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. The node retains `serde_json`
+1.0.151 and its existing advisory policy. The upstream lock and exceptions
+apply to Reth's workspace.
+
+The node also retains
 [RUSTSEC-2026-0391](https://rustsec.org/advisories/RUSTSEC-2026-0391): zstd 0.13.3's
 borrowed-context streaming constructors can carry abandoned plaintext into the
 next stream. Updating zstd-safe/sys does not apply the high-level wrapper fix in
 zstd 0.13.4. The DA helper creates a fresh encoder, but that observation does not
 remove the package advisory or establish whole-graph non-reachability.
 
-These findings remain unresolved security qualification blockers. No deny/audit
-exception, gate relaxation, DA dependency change, protocol change or broader
-cryptographic dependency migration is included. Passing the workspace script
-below does not establish a passing security scan; security qualification remains
-blocked independently of compilation, regression tests and lint results.
+The findings in the consumer graph remain unresolved. Security qualification
+requires separate advisory validation alongside the workspace checks below.
 
 ## Qualification
 

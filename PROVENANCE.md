@@ -74,20 +74,19 @@ Reth v2.8.1 / REVM 43.0.3 / alloy-evm 0.39.0 / Alloy API 2.5.0 /
 primitives 1.6.1 / Reth registry crates 0.8.2. See `DEPENDENCY_AUDIT.md` for
 lockfile constraints and the qualification gates.
 
-The Reth compatibility stack is pinned at immutable remote revision
-`60a17131bc22aa78b0dccd654b96436834a4fe3c`; the DogeOS execution adapter is pinned
-at `77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock` and
-`scripts/verify-dependency-graph.sh` authenticate both exact sources. The frozen
-oracle, genesis and fixture inputs above are unchanged.
+The Reth dependency pins the merged DogeOS `reth-v2.8.1` revision
+`a4fa1c2dc4a97264af1078b6f412f27db07cb53c` from PR #25. The execution adapter
+remains pinned at `77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock`
+and `scripts/verify-dependency-graph.sh` authenticate both exact sources.
+The frozen oracle, genesis and fixture inputs above are unchanged.
 
-The selected revision includes the five retained compatibility patch groups plus
-follow-up dependency security updates, source lint corrections and CI workflow
-gating. Its lockfile does not determine this consumer's resolution. The unchanged
-DA codec requires zstd 0.13.3; the node retains that version with updated
-zstd-safe/sys, leaving `RUSTSEC-2026-0391` unresolved. This migration retains the
-current dependency stack; broader remediation is deferred. See
-`DEPENDENCY_AUDIT.md` for the five remaining Reth dependency blockers and the
-separate node advisory. No DA/protocol change or security exception is included.
+The previous production pin was `60a17131bc22aa78b0dccd654b96436834a4fe3c`.
+The merged revision adds rewind persistence error handling and cancellation
+of abandoned header transforms. Prior execution results keep their original
+source identities. The consumer lockfile changes only Reth source identities
+and retains the independently pinned DA codec and zstd 0.13.3. See
+`DEPENDENCY_AUDIT.md` for the fork's advisory policy and the findings in this
+consumer graph.
 
 The Phase 0 spike historically used Reth v2.0.0
 `eb4c15e5e36d8776d46629beae4c0a69af7ab04f` and evaluated DogeOS REVM

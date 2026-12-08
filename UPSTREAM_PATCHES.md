@@ -1,8 +1,9 @@
 # Upstream patch allowlist
 
 The execution baseline is official Reth **v2.8.1**
-`d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The reviewed DogeOS fork is pinned at
-`60a17131bc22aa78b0dccd654b96436834a4fe3c`. Its `UPSTREAM_PATCHES.md` records the
+`d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The node pins the canonical DogeOS
+`reth-v2.8.1` branch at the merged PR #25 revision
+`a4fa1c2dc4a97264af1078b6f412f27db07cb53c`. Its `UPSTREAM_PATCHES.md` records the
 source commits, regression tests and upstream-equivalence audit. Production Reth
 crates must come from this immutable source; the legacy `scroll-reth` fork is not
 permitted as a production dependency.
@@ -12,9 +13,9 @@ selected revision also includes the CI follow-up described below:
 
 | Group | Reason and coverage | Removal condition |
 | --- | --- | --- |
-| Downloaded-header transformation | Optional async `HeaderTransform`, after raw peer-response heuristics and before validation/persistence; never changes served headers. Tests cover default delivery, order/identity, and error bypass. | The controlled historical-header compatibility window ends or upstream provides an equivalent hook. |
+| Downloaded-header transformation | Optional async `HeaderTransform`, after raw peer-response heuristics and before validation/persistence. Served headers are unchanged. The fetcher owns transform tasks and cancels abandoned transforms. Tests cover default delivery, order/identity, and error bypass. | The controlled historical-header compatibility window ends or upstream provides an equivalent hook. |
 | State-dependent preimport validation | `ConfigureEvm` / `Executor` hooks read the resolved parent's post-state before execution. Engine serial/BAL and staged sync forward the same validation. Rejecting-hook tests verify context, parent state and ordering. | Upstream supplies equivalent state-dependent import validation. |
-| Canonical rewind preparation and disk completion | Prepare/load the canonical ancestor before changing the tracked head; wait for disk removal before publishing VALID or building a payload. Four error/completion ordering regressions are retained. | Upstream provides equivalent preparation and completion ordering. |
+| Canonical rewind preparation and disk completion | Prepare/load the canonical ancestor before changing the tracked head. Wait for disk removal before publishing VALID or building a payload. Stop the engine on a removal wait or completion error. The fork records the ordering and failure regressions. | Upstream provides equivalent preparation and completion ordering. |
 | Trie seek boundary, upstream #28264 | Restrict seek skipping to exact-prefix equality so incremental account/storage roots cannot omit intervening leaves. Includes the upstream account/storage regression. | The selected upstream release includes #28264. |
 | Certificate trust update | Preserve the reviewed TLS package fixes and runtime CA package floor. Consumer lockfile versions are checked separately because the dependency's lockfile does not control this workspace. | The selected upstream release has equivalent trust packages and image guard. |
 
@@ -36,17 +37,15 @@ workflow gating. These are additional changes beyond the five retained patch
 groups. Lint enforcement stays enabled. A skipped external audit job supplies no
 passing security evidence.
 
-This consumer applies the six targeted package updates listed in
-`DEPENDENCY_AUDIT.md` while preserving the REVM/Alloy family and existing lockfile
-edges. The unchanged DA codec requires exact zstd 0.13.3. Reth therefore keeps its
-manifest range at `0.13`, with zstd 0.13.4 in its own lockfile; that lockfile does
-not control this consumer. The node's zstd 0.13.3 remains affected by
+This consumer retains the package versions and lockfile edges listed in
+`DEPENDENCY_AUDIT.md`. The unchanged DA codec requires exact zstd 0.13.3.
+Reth keeps its manifest range at `0.13`, with zstd 0.13.4 in its own lockfile.
+The node's zstd 0.13.3 remains affected by
 `RUSTSEC-2026-0391` despite updated zstd-safe/sys.
 
-This migration retains the current dependency stack; broader remediation is
-deferred. The five remaining Reth dependency blockers and the node advisory are
-detailed in `DEPENDENCY_AUDIT.md`. This batch makes no DA/protocol changes, adds
-no security exception and does not claim a passing security gate.
+PR #25 records accepted risks in the fork's advisory policy. The node retains
+its own policy and package versions. See `DEPENDENCY_AUDIT.md` for the
+unresolved consumer findings.
 
 ## DogeOS execution adapter
 
