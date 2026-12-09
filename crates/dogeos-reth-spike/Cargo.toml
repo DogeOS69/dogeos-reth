@@ -7,10 +7,9 @@ license.workspace = true
 publish = false
 
 [dependencies]
+evm2.workspace = true
+dogeos-evm2.workspace = true
 alloy-consensus.workspace = true
-alloy-evm.workspace = true
 alloy-primitives.workspace = true
 reth-ethereum.workspace = true
 reth-node-builder.workspace = true
-revm.workspace = true
-revm-scroll.workspace = true

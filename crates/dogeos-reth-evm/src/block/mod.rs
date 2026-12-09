@@ -1,9 +1,29 @@
-pub use receipt_builder::{ReceiptBuilderCtx, ScrollReceiptBuilder};
+//! Native Reth block execution with DogeOS protocol transitions and receipts.
+
 mod receipt_builder;
+pub use receipt_builder::{ReceiptBuilderCtx, ScrollReceiptBuilder};
+
+use alloc::{boxed::Box, sync::Arc, vec::Vec};
+use alloy_consensus::{Transaction, TxReceipt};
+use alloy_eip7928::{BlockAccessIndex, BlockAccessList};
+use alloy_eips::{Encodable2718, Typed2718};
+use alloy_primitives::{B256, U256};
+use dogeos_chainspec::{ChainConfig, ScrollChainConfig};
+use dogeos_evm2::{DogeOSTransaction, DogeOSTypes};
+use dogeos_hardforks::{DogeosHardfork, DogeosHardforks};
+use evm2::{
+    TxResultWithState,
+    block::{BlockExecutionResult, BlockState},
+    evm::{DynDatabase, PendingState},
+};
+use reth_evm::{
+    BlockExecutionError, BlockExecutionOutput, BlockExecutor, BlockExecutorFactory,
+    BlockTransactionResult, BlockValidationError, BundleState, Evm, ExecutorTx, FromRecoveredTx,
+    FromTxWithEncoded, GasOutput, RecoveredTx, StateUpdate,
+};
 
 use crate::{
-    FromTxWithCompressionInfo, ScrollDefaultPrecompilesFactory, ScrollEvm, ScrollEvmFactory,
-    ScrollPrecompilesFactory, ScrollTransactionIntoTxEnv, ToTxWithCompressionInfo,
+    FromTxWithCompressionInfo, ScrollEvm, ScrollEvmEnv, ScrollEvmFactory, ToTxWithCompressionInfo,
     system_caller::ScrollSystemCaller,
     transitions::{
         apply_feynman_hard_fork, apply_galileo_v2_hard_fork, apply_tsuki_hard_fork,
@@ -11,453 +31,424 @@ use crate::{
     },
 };
 
-use alloc::{format, vec::Vec};
-use alloy_consensus::{Transaction, TxReceipt, Typed2718};
-use alloy_eips::Encodable2718;
-use alloy_evm::{
-    Database, Evm, EvmFactory, FromRecoveredTx, FromTxWithEncoded, RecoveredTx,
-    block::{
-        BlockExecutionError, BlockExecutionResult, BlockExecutor, BlockExecutorFactory,
-        BlockValidationError, ExecutableTx, GasOutput, StateDB, TxResult,
-    },
-};
-use alloy_primitives::{B256, U256};
-use dogeos_chainspec::{ChainConfig, ScrollChainConfig};
-use dogeos_hardforks::{DogeosHardfork, DogeosHardforks};
-use dogeos_protocol_types::L1_MESSAGE_TRANSACTION_TYPE;
-use revm::{
-    Inspector,
-    context::{Block, TxEnv, result::InvalidTransaction},
-    handler::PrecompileProvider,
-    interpreter::InterpreterResult,
-};
-use revm_scroll::builder::ScrollContext;
-
-/// Compression info is a pair of (compression ratio, compressed size).
+/// Compression ratio (scaled by 1e9) and compressed signed-envelope size.
 pub type ScrollTxCompressionInfo = (U256, usize);
+/// Per-transaction compression inputs in block order.
+pub type ScrollTxCompressionInfos = Vec<ScrollTxCompressionInfo>;
 
-/// The result of executing a Scroll transaction.
+/// Detached execution result and DogeOS receipt metadata.
 #[derive(Debug)]
-pub struct ScrollTxResult<H> {
-    /// Result of the transaction execution.
-    pub result: revm::context::result::ResultAndState<H>,
-    /// L1 fee for the transaction (zero for L1 messages).
+pub struct ScrollTxResult {
+    /// Native result and unaccepted state.
+    pub result: TxResultWithState<DogeOSTypes>,
+    /// L1 data fee, zero for L1 messages.
     pub l1_fee: U256,
-    /// Transaction type byte.
+    /// Consensus transaction type byte.
     pub tx_type: u8,
 }
 
-impl<H: Send + 'static> TxResult for ScrollTxResult<H> {
-    type HaltReason = H;
-
-    fn result(&self) -> &revm::context::result::ResultAndState<H> {
+impl BlockTransactionResult<DogeOSTypes> for ScrollTxResult {
+    fn result(&self) -> &TxResultWithState<DogeOSTypes> {
         &self.result
     }
-
-    fn into_result(self) -> revm::context::result::ResultAndState<H> {
+    fn into_result(self) -> TxResultWithState<DogeOSTypes> {
         self.result
     }
 }
 
-/// A cache for transaction compression infos, i.e. (compression ratio, compressed size) pairs.
-pub type ScrollTxCompressionInfos = Vec<ScrollTxCompressionInfo>;
-
-/// Context for Scroll Block Execution.
+/// Inputs not present in the EVM block environment.
 #[derive(Debug, Default, Clone)]
 pub struct ScrollBlockExecutionCtx {
-    /// Parent block hash.
+    /// Parent hash supplied to the explicit history-contract call.
     pub parent_hash: B256,
 }
 
-/// Block executor for Scroll.
-///
-/// State hooks are installed on the underlying [`revm::database::State`]. Every transaction,
-/// system call and protocol transition commits through that database, so each update is reported
-/// once, in execution order.
-#[derive(Debug)]
-pub struct ScrollBlockExecutor<Evm, R: ScrollReceiptBuilder, Spec> {
-    /// Spec.
+/// Executes one DogeOS block and persists exactly its accepted writes.
+pub struct ScrollBlockExecutor<'a, R: ScrollReceiptBuilder, Spec> {
     spec: Spec,
-    /// Receipt builder.
     receipt_builder: R,
-    /// The EVM used by executor.
-    evm: Evm,
-    /// Context for block execution.
+    evm: ScrollEvm<'a>,
     ctx: ScrollBlockExecutionCtx,
-    /// Receipts of executed transactions.
     receipts: Vec<R::Receipt>,
-    /// Total gas used by executed transactions.
     gas_used: u64,
-    /// Utility to call system smart contracts.
-    system_caller: ScrollSystemCaller<Spec>,
+    state: BlockState,
+    state_hook: Option<Box<dyn FnMut(StateUpdate) + Send>>,
 }
 
-impl<E, R: ScrollReceiptBuilder, Spec> ScrollBlockExecutor<E, R, Spec> {
-    /// Returns the spec for [`ScrollBlockExecutor`].
-    pub const fn spec(&self) -> &Spec {
-        &self.spec
+impl<R: ScrollReceiptBuilder, Spec: core::fmt::Debug> core::fmt::Debug
+    for ScrollBlockExecutor<'_, R, Spec>
+{
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("ScrollBlockExecutor")
+            .field("spec", &self.spec)
+            .field("gas_used", &self.gas_used)
+            .finish_non_exhaustive()
     }
 }
 
-impl<E, R, Spec> ScrollBlockExecutor<E, R, Spec>
-where
-    E: EvmExt,
-    R: ScrollReceiptBuilder,
-    Spec: DogeosHardforks + ChainConfig<Config = ScrollChainConfig> + Clone,
-{
-    /// Creates a new [`ScrollBlockExecutor`].
-    pub fn new(evm: E, ctx: ScrollBlockExecutionCtx, spec: Spec, receipt_builder: R) -> Self {
+impl<'a, R: ScrollReceiptBuilder, Spec> ScrollBlockExecutor<'a, R, Spec> {
+    /// Creates a block executor. No state is accepted until a commit path is called.
+    pub fn new(
+        evm: ScrollEvm<'a>,
+        ctx: ScrollBlockExecutionCtx,
+        spec: Spec,
+        receipt_builder: R,
+    ) -> Self {
         Self {
             evm,
             ctx,
-            system_caller: ScrollSystemCaller::new(spec.clone()),
             spec,
             receipt_builder,
             receipts: Vec::new(),
             gas_used: 0,
+            state: BlockState::new(),
+            state_hook: None,
         }
+    }
+    /// Returns network fork rules.
+    pub const fn spec(&self) -> &Spec {
+        &self.spec
+    }
+
+    fn record_state(&mut self, state: &PendingState) {
+        let mut update = StateUpdate::default();
+        for changes in state.changes().account_changes() {
+            self.state
+                .commit_account_changes(changes, self.state_hook.as_ref().map(|_| &mut update));
+        }
+        if !update.is_empty()
+            && let Some(hook) = &mut self.state_hook
+        {
+            hook(update);
+        }
+    }
+
+    /// Clears the installed state hook, dropping it immediately.
+    pub fn clear_state_hook(&mut self) {
+        self.state_hook = None;
     }
 }
 
-impl<DB, E, R, Spec> ScrollBlockExecutor<E, R, Spec>
+impl<R, Spec> ScrollBlockExecutor<'_, R, Spec>
 where
-    DB: StateDB,
-    E: EvmExt<
-            DB = DB,
-            Tx: FromRecoveredTx<R::Transaction>
-                    + FromTxWithEncoded<R::Transaction>
-                    + FromTxWithCompressionInfo<R::Transaction>,
-        >,
     R: ScrollReceiptBuilder<Transaction: Transaction + Encodable2718, Receipt: TxReceipt>,
     Spec: DogeosHardforks + ChainConfig<Config = ScrollChainConfig>,
+    DogeOSTransaction: FromRecoveredTx<R::Transaction>
+        + FromTxWithEncoded<R::Transaction>
+        + FromTxWithCompressionInfo<R::Transaction>,
 {
-    /// Executes all transactions in a block, applying pre and post execution changes. The provided
-    /// transaction compression infos are expected to be in the same order as the
-    /// transactions, one per transaction.
-    ///
-    /// Returns an error if the transaction and compression info counts differ. Pre-execution
-    /// changes and earlier transactions may already be applied, so the caller must discard
-    /// the executor's state on error.
+    /// Executes a block with supplied compression inputs, rejecting count mismatches.
     pub fn execute_block_with_compression_cache(
         mut self,
         transactions: impl IntoIterator<
-            Item = impl ExecutableTx<Self>
-                   + ToTxWithCompressionInfo<<Self as BlockExecutor>::Transaction>,
+            Item = impl ExecutorTx<Self> + ToTxWithCompressionInfo<R::Transaction>,
         >,
         compression_infos: impl IntoIterator<Item = ScrollTxCompressionInfo>,
-    ) -> Result<BlockExecutionResult<R::Receipt>, BlockExecutionError>
-    where
-        Self: Sized,
-    {
+    ) -> Result<BlockExecutionOutput<R::Receipt>, BlockExecutionError> {
         self.apply_pre_execution_changes()?;
-
-        let mut compression_infos = compression_infos.into_iter();
+        let mut infos = compression_infos.into_iter();
         for tx in transactions {
-            let Some((compression_ratio, compressed_size)) = compression_infos.next() else {
+            let Some((ratio, size)) = infos.next() else {
                 return Err(BlockExecutionError::msg(
                     "fewer compression infos than transactions",
                 ));
             };
-            let tx = tx.with_compression_info(compression_ratio, compressed_size);
-            self.execute_transaction(&tx)?;
+            self.execute_transaction(&tx.with_compression_info(ratio, size))?;
         }
-        if compression_infos.next().is_some() {
+        if infos.next().is_some() {
             return Err(BlockExecutionError::msg(
                 "more compression infos than transactions",
             ));
         }
-
-        self.apply_post_execution_changes()
+        self.finish()
     }
 }
 
-impl<DB, E, R, Spec> BlockExecutor for ScrollBlockExecutor<E, R, Spec>
+impl<'a, R, Spec> BlockExecutor for ScrollBlockExecutor<'a, R, Spec>
 where
-    DB: StateDB,
-    E: EvmExt<DB = DB, Tx: FromRecoveredTx<R::Transaction> + FromTxWithEncoded<R::Transaction>>,
     R: ScrollReceiptBuilder<Transaction: Transaction + Encodable2718, Receipt: TxReceipt>,
     Spec: DogeosHardforks + ChainConfig<Config = ScrollChainConfig>,
 {
     type Transaction = R::Transaction;
     type Receipt = R::Receipt;
-    type Evm = E;
-    type Result = ScrollTxResult<<E as Evm>::HaltReason>;
-
-    fn apply_pre_execution_changes(&mut self) -> Result<(), BlockExecutionError> {
-        // Witness replay must include the system-config account and slot 101, even when
-        // transactions do not touch them. Read before any fork transition changes state.
-        crate::base_fee_overhead(&self.spec, self.evm.db_mut()).map_err(|err| {
-            BlockExecutionError::msg(format!("failed to read the base-fee overhead: {err}"))
-        })?;
-
-        // apply gas oracle predeploy upgrade at Feynman transition block.
-        #[allow(clippy::collapsible_if)]
-        if self
-            .spec
-            .dogeos_fork_activation(DogeosHardfork::Feynman)
-            .active_at_timestamp(self.evm.block().timestamp().to())
-        {
-            apply_feynman_hard_fork(self.evm.db_mut()).map_err(|err| {
-                BlockExecutionError::msg(format!("error occurred at Feynman fork: {err:?}"))
-            })?;
-        }
-
-        // apply gas oracle predeploy upgrade at GalileoV2 transition block.
-        #[allow(clippy::collapsible_if)]
-        if self
-            .spec
-            .dogeos_fork_activation(DogeosHardfork::GalileoV2)
-            .active_at_timestamp(self.evm.block().timestamp().to())
-        {
-            apply_galileo_v2_hard_fork(self.evm.db_mut()).map_err(|err| {
-                BlockExecutionError::msg(format!("error occurred at GalileoV2 fork: {err:?}"))
-            })?;
-        }
-
-        // inject NativeDogeToken predeploy at Tsuki transition block.
-        #[allow(clippy::collapsible_if)]
-        if self
-            .spec
-            .dogeos_fork_activation(DogeosHardfork::Tsuki)
-            .active_at_timestamp(self.evm.block().timestamp().to())
-        {
-            apply_tsuki_hard_fork(self.evm.db_mut()).map_err(|err| {
-                BlockExecutionError::msg(format!("error occurred at Tsuki fork: {err:?}"))
-            })?;
-        }
-
-        // replace the legacy withdrawal queue code (Chikyu-genesis networks only, see
-        // `transitions::tsuki_v2`); a no-op on mainnet and on TsukiV2 blocks after the swap.
-        if self
-            .spec
-            .is_tsuki_v2_active_at_timestamp(self.evm.block().timestamp().to())
-        {
-            apply_tsuki_v2_hard_fork(self.evm.db_mut()).map_err(|err| {
-                BlockExecutionError::msg(format!("error occurred at TsukiV2 fork: {err:?}"))
-            })?;
-        }
-
-        // apply eip-2935.
-        self.system_caller
-            .apply_blockhashes_contract_call(self.ctx.parent_hash, &mut self.evm)?;
-
-        Ok(())
-    }
-
-    fn execute_transaction_without_commit(
-        &mut self,
-        tx: impl ExecutableTx<Self>,
-    ) -> Result<Self::Result, BlockExecutionError> {
-        let (tx_env, recovered) = tx.into_parts();
-        let tx = recovered.tx();
-        let is_l1_message = tx.ty() == L1_MESSAGE_TRANSACTION_TYPE;
-
-        // The sum of the transaction’s gas limit and the gas utilized in this block prior,
-        // must be no greater than the block’s gasLimit.
-        let block_available_gas = self.evm.block().gas_limit() - self.gas_used;
-        if tx.gas_limit() > block_available_gas {
-            return Err(
-                BlockValidationError::TransactionGasLimitMoreThanAvailableBlockGas {
-                    transaction_gas_limit: tx.gas_limit(),
-                    block_available_gas,
-                }
-                .into(),
-            );
-        }
-
-        let hash = tx.trie_hash();
-        let tx_type = tx.ty();
-
-        // Cache block values before mutable evm access.
-        // Feynman is the baseline, so EIP-2930, EIP-1559 and EIP-7702 no longer
-        // need legacy fork gates. Blob transactions remain unsupported.
-        if tx.is_eip4844() {
-            return Err(BlockValidationError::InvalidTx {
-                hash,
-                error: alloc::boxed::Box::new(InvalidTransaction::Eip4844NotSupported),
-            }
-            .into());
-        }
-
-        // disable the base fee and nonce checks for l1 messages.
-        self.evm.with_base_fee_check(!is_l1_message);
-        self.evm.with_nonce_check(!is_l1_message);
-
-        // execute the transaction.
-        let result = self
-            .evm
-            .transact(tx_env)
-            .map_err(move |err| BlockExecutionError::evm(err, hash))?;
-
-        let l1_fee = if is_l1_message {
-            U256::ZERO
-        } else {
-            // compute l1 fee for all non-l1 transactions
-            self.evm.l1_fee().expect("l1 fee loaded")
-        };
-
-        Ok(ScrollTxResult {
-            result,
-            l1_fee,
-            tx_type,
-        })
-    }
-
-    fn commit_transaction(&mut self, output: Self::Result) -> GasOutput {
-        let ScrollTxResult {
-            result: revm::context::result::ResultAndState { result, state },
-            l1_fee,
-            tx_type,
-        } = output;
-
-        let gas_used = result.gas().tx_gas_used();
-        self.gas_used += gas_used;
-
-        let ctx = ReceiptBuilderCtx::<E> {
-            tx_type,
-            result,
-            cumulative_gas_used: self.gas_used,
-            l1_fee,
-        };
-        self.receipts.push(self.receipt_builder.build_receipt(ctx));
-
-        self.evm.db_mut().commit(state);
-
-        GasOutput::new(gas_used)
-    }
-
-    fn finish(self) -> Result<(Self::Evm, BlockExecutionResult<R::Receipt>), BlockExecutionError> {
-        Ok((
-            self.evm,
-            BlockExecutionResult {
-                receipts: self.receipts,
-                requests: Default::default(),
-                gas_used: self.gas_used,
-                blob_gas_used: 0,
-            },
-        ))
-    }
-
-    fn evm_mut(&mut self) -> &mut Self::Evm {
-        &mut self.evm
-    }
+    type Evm = ScrollEvm<'a>;
+    type TransactionResultWithState = ScrollTxResult;
+    type BlockAccessList = evm2::evm::Bal;
 
     fn evm(&self) -> &Self::Evm {
         &self.evm
     }
+    fn evm_mut(&mut self) -> &mut Self::Evm {
+        &mut self.evm
+    }
+    fn set_state_hook(&mut self, hook: impl FnMut(StateUpdate) + Send + 'static) -> bool {
+        self.state_hook = Some(Box::new(hook));
+        true
+    }
+    fn convert_block_access_list(
+        _: &BlockAccessList,
+    ) -> Result<Self::BlockAccessList, BlockExecutionError> {
+        Err(BlockExecutionError::msg(
+            "DogeOS does not support block access lists",
+        ))
+    }
+    fn set_block_access_list(&mut self, _: Arc<Self::BlockAccessList>) {}
+    fn set_block_access_index(&mut self, _: BlockAccessIndex) {}
+    fn enable_block_access_list_builder(&mut self) {}
+    fn take_block_access_list(&mut self) -> Option<BlockAccessList> {
+        None
+    }
 
+    fn apply_pre_execution_changes(&mut self) -> Result<(), BlockExecutionError> {
+        let timestamp = self.evm.inner().block().timestamp.saturating_to();
+        let system_config = self.spec.chain_config().l1_config.l2_system_config_address;
+        let db = self.evm.inner_mut().overlay_db_mut();
+        // Include the account even when absent; storage-only reads do not populate native accounts.
+        db.get_account(&system_config)
+            .map_err(reth_evm::execute::map_database_error)?;
+        db.get_storage(&system_config, &crate::L2_BASE_FEE_OVERHEAD_SLOT)
+            .map_err(reth_evm::execute::map_database_error)?;
+        if self
+            .spec
+            .dogeos_fork_activation(DogeosHardfork::Feynman)
+            .active_at_timestamp(timestamp)
+        {
+            let state = apply_feynman_hard_fork(self.evm.inner_mut().overlay_db_mut())
+                .map_err(reth_evm::execute::map_database_error)?;
+            self.record_state(&state);
+        }
+        if self
+            .spec
+            .dogeos_fork_activation(DogeosHardfork::GalileoV2)
+            .active_at_timestamp(timestamp)
+        {
+            let state = apply_galileo_v2_hard_fork(self.evm.inner_mut().overlay_db_mut())
+                .map_err(reth_evm::execute::map_database_error)?;
+            self.record_state(&state);
+        }
+        if self
+            .spec
+            .dogeos_fork_activation(DogeosHardfork::Tsuki)
+            .active_at_timestamp(timestamp)
+        {
+            let state = apply_tsuki_hard_fork(self.evm.inner_mut().overlay_db_mut())
+                .map_err(reth_evm::execute::map_database_error)?;
+            self.record_state(&state);
+        }
+        if self.spec.is_tsuki_v2_active_at_timestamp(timestamp) {
+            let state = apply_tsuki_v2_hard_fork(self.evm.inner_mut().overlay_db_mut())
+                .map_err(reth_evm::execute::map_database_error)?;
+            self.record_state(&state);
+        }
+        if let Some(output) = ScrollSystemCaller::new(&self.spec)
+            .apply_blockhashes_contract_call(self.ctx.parent_hash, &mut self.evm)?
+        {
+            self.evm.commit_state(&output.pending_state);
+            self.record_state(&output.pending_state);
+        }
+        Ok(())
+    }
+    fn into_state(self) -> BundleState {
+        self.state.into_bundle()
+    }
+    fn validate_transaction_gas_limit(
+        &mut self,
+        gas_limit: u64,
+    ) -> Result<(), BlockExecutionError> {
+        let available = self
+            .evm
+            .inner()
+            .block()
+            .gas_limit
+            .saturating_to::<u64>()
+            .saturating_sub(self.gas_used);
+        if gas_limit > available {
+            return Err(
+                BlockValidationError::TransactionGasLimitMoreThanAvailableBlockGas {
+                    transaction_gas_limit: gas_limit,
+                    block_available_gas: available,
+                }
+                .into(),
+            );
+        }
+        Ok(())
+    }
+    fn execute_transaction_without_commit(
+        &mut self,
+        tx: impl ExecutorTx<Self>,
+    ) -> Result<ScrollTxResult, BlockExecutionError> {
+        let (tx_env, recovered) = tx.into_parts();
+        let tx = recovered.tx();
+        self.validate_transaction_gas_limit(tx.gas_limit())?;
+        if tx.is_eip4844() {
+            return Err(evm2::block::ethereum::execution::map_transaction_error(
+                evm2::registry::HandlerError::UnsupportedTransactionType(tx.ty()),
+                tx.trie_hash(),
+            ));
+        }
+        let tx_env = ScrollEvm::transaction_with_compression(&tx_env);
+        let result = self
+            .evm
+            .inner_mut()
+            .transact(&tx_env)
+            .map(|executed| executed.detach())
+            .map_err(|error| {
+                evm2::block::ethereum::execution::map_transaction_error(error, tx.trie_hash())
+            })?;
+        let l1_fee = self.evm.l1_fee()?;
+        Ok(ScrollTxResult {
+            result,
+            l1_fee,
+            tx_type: tx.ty(),
+        })
+    }
+    fn commit_transaction(
+        &mut self,
+        output: ScrollTxResult,
+    ) -> Result<GasOutput, BlockExecutionError> {
+        let ScrollTxResult {
+            result,
+            l1_fee,
+            tx_type,
+        } = output;
+        let gas_used = result.result.tx_gas_used();
+        self.gas_used = self
+            .gas_used
+            .checked_add(gas_used)
+            .ok_or_else(|| BlockExecutionError::msg("block gas used overflow"))?;
+        self.evm.commit_state(&result.pending_state);
+        self.record_state(&result.pending_state);
+        self.receipts
+            .push(self.receipt_builder.build_receipt(ReceiptBuilderCtx {
+                tx_type,
+                result: result.result,
+                cumulative_gas_used: self.gas_used,
+                l1_fee,
+            }));
+        Ok(GasOutput::new(gas_used, 0))
+    }
     fn receipts(&self) -> &[Self::Receipt] {
         &self.receipts
     }
-}
-
-/// An extension of the [`Evm`] trait for Scroll.
-pub trait EvmExt: Evm {
-    /// Sets whether the evm should enable or disable the base fee checks.
-    fn with_base_fee_check(&mut self, enabled: bool);
-    /// Sets whether the evm should enable or disable the nonce checks.
-    fn with_nonce_check(&mut self, enabled: bool);
-    /// Returns the l1 fee for the transaction.
-    fn l1_fee(&self) -> Option<U256>;
-}
-
-impl<DB, I, P> EvmExt for ScrollEvm<DB, I, P>
-where
-    DB: Database,
-    I: Inspector<ScrollContext<DB>>,
-    P: PrecompileProvider<ScrollContext<DB>, Output = InterpreterResult>,
-{
-    fn with_base_fee_check(&mut self, enabled: bool) {
-        self.ctx_mut().cfg.disable_base_fee = !enabled;
-    }
-
-    fn with_nonce_check(&mut self, enabled: bool) {
-        self.ctx_mut().cfg.disable_nonce_check = !enabled;
-    }
-
-    fn l1_fee(&self) -> Option<U256> {
-        let l1_block_info = &self.ctx().chain.l1_block_info;
-        let transaction_rlp_bytes = self.ctx().tx.rlp_bytes.as_ref()?;
-        let compression_ratio = self.ctx().tx.compression_ratio;
-        let compressed_size = self.ctx().tx.compressed_size;
-        Some(l1_block_info.calculate_tx_l1_cost(
-            transaction_rlp_bytes,
-            self.ctx().cfg.spec,
-            compression_ratio,
-            compressed_size,
+    fn finish_with_block_access_list(
+        self,
+    ) -> Result<(BlockExecutionOutput<R::Receipt>, Option<BlockAccessList>), BlockExecutionError>
+    {
+        let result = BlockExecutionResult {
+            receipts: self.receipts,
+            requests: Default::default(),
+            gas_used: self.gas_used,
+            blob_gas_used: 0,
+        };
+        Ok((
+            BlockExecutionOutput::new(result, self.state.into_bundle()),
+            None,
         ))
     }
 }
 
-/// Scroll block executor factory.
-#[derive(Debug, Clone, Default, Copy)]
-pub struct ScrollBlockExecutorFactory<R, Spec, P = ScrollDefaultPrecompilesFactory> {
-    /// Receipt builder.
-    receipt_builder: R,
-    /// Chain specification.
-    spec: Spec,
-    /// EVM factory.
-    evm_factory: ScrollEvmFactory<P>,
+/// DogeOS fee metadata exposed by the guarded interpreter.
+pub trait EvmExt: Evm {
+    /// Returns the last data fee, zero for an L1 message or a simulation with fee charging disabled.
+    fn l1_fee(&self) -> Result<U256, BlockExecutionError>;
 }
 
-impl<R, Spec, P> ScrollBlockExecutorFactory<R, Spec, P> {
-    /// Creates a new [`ScrollBlockExecutorFactory`] with the given receipt builder, spec and
-    /// factory.
-    pub const fn new(receipt_builder: R, spec: Spec, evm_factory: ScrollEvmFactory<P>) -> Self {
+impl EvmExt for ScrollEvm<'_> {
+    fn l1_fee(&self) -> Result<U256, BlockExecutionError> {
+        if !self.inner().feature(evm2::EvmFeatures::FEE_CHARGE) {
+            return Ok(U256::ZERO);
+        }
+        let tx = &self.inner().tx_env().ext.l1_fee_inputs;
+        let Some(encoded) = &tx.rlp_bytes else {
+            return Ok(U256::ZERO);
+        };
+        self.inner()
+            .ext()
+            .l1_block_info()
+            .try_calculate_tx_l1_cost(
+                encoded,
+                self.inner().config_spec_id(),
+                tx.compression_ratio,
+                tx.compressed_size,
+            )
+            .map_err(BlockExecutionError::other)
+    }
+}
+
+/// Factory binding the guarded interpreter to network rules and receipts.
+#[derive(Debug, Clone)]
+pub struct ScrollBlockExecutorFactory<R, Spec> {
+    receipt_builder: R,
+    spec: Spec,
+    evm_factory: ScrollEvmFactory,
+}
+
+impl<R, Spec> ScrollBlockExecutorFactory<R, Spec> {
+    /// Creates a block executor factory.
+    pub const fn new(receipt_builder: R, spec: Spec, evm_factory: ScrollEvmFactory) -> Self {
         Self {
             receipt_builder,
             spec,
             evm_factory,
         }
     }
-
-    /// Exposes the receipt builder.
+    /// Returns the receipt builder.
     pub const fn receipt_builder(&self) -> &R {
         &self.receipt_builder
     }
-
-    /// Exposes the chain specification.
+    /// Returns network rules.
     pub const fn spec(&self) -> &Spec {
         &self.spec
     }
-
-    /// Exposes the EVM factory.
-    pub const fn evm_factory(&self) -> &ScrollEvmFactory<P> {
+    /// Returns the guarded EVM factory.
+    pub const fn evm_factory(&self) -> &ScrollEvmFactory {
         &self.evm_factory
     }
 }
 
-impl<R, Spec, P> BlockExecutorFactory for ScrollBlockExecutorFactory<R, Spec, P>
+impl<R, Spec> BlockExecutorFactory for ScrollBlockExecutorFactory<R, Spec>
 where
-    R: ScrollReceiptBuilder<Transaction: Transaction + Encodable2718, Receipt: TxReceipt>,
+    R: ScrollReceiptBuilder<
+            Transaction: Transaction
+                             + Encodable2718
+                             + core::fmt::Debug
+                             + Clone
+                             + Send
+                             + Sync
+                             + 'static,
+            Receipt: TxReceipt,
+        >,
     Spec: DogeosHardforks + ChainConfig<Config = ScrollChainConfig> + Clone,
-    P: ScrollPrecompilesFactory,
-    ScrollTransactionIntoTxEnv<TxEnv>:
-        FromRecoveredTx<R::Transaction> + FromTxWithEncoded<R::Transaction>,
-    Self: 'static,
 {
-    type EvmFactory = ScrollEvmFactory<P>;
-    type TxExecutionResult = ScrollTxResult<<Self::EvmFactory as EvmFactory>::HaltReason>;
-    type Executor<'a, DB: StateDB, I: Inspector<<Self::EvmFactory as EvmFactory>::Context<DB>>> =
-        ScrollBlockExecutor<<Self::EvmFactory as EvmFactory>::Evm<DB, I>, &'a R, Spec>;
-    type ExecutionCtx<'a> = ScrollBlockExecutionCtx;
+    type EvmFactory = ScrollEvmFactory;
+    type EvmTypes = DogeOSTypes;
     type Transaction = R::Transaction;
     type Receipt = R::Receipt;
-
+    type Evm<'a> = ScrollEvm<'a>;
+    type EvmEnv = ScrollEvmEnv;
+    type ExecutionCtx<'a>
+        = ScrollBlockExecutionCtx
+    where
+        Self: 'a;
+    type Executor<'a>
+        = ScrollBlockExecutor<'a, &'a R, Spec>
+    where
+        Self: 'a;
+    fn create_executor<'a>(
+        &'a self,
+        evm: Self::Evm<'a>,
+        ctx: Self::ExecutionCtx<'a>,
+    ) -> Self::Executor<'a>
+    where
+        Self: 'a,
+    {
+        ScrollBlockExecutor::new(evm, ctx, self.spec.clone(), &self.receipt_builder)
+    }
     fn evm_factory(&self) -> &Self::EvmFactory {
         &self.evm_factory
     }
-
-    fn create_executor<'a, DB, I>(
-        &'a self,
-        evm: <Self::EvmFactory as EvmFactory>::Evm<DB, I>,
-        ctx: Self::ExecutionCtx<'a>,
-    ) -> Self::Executor<'a, DB, I>
-    where
-        DB: StateDB,
-        I: Inspector<<Self::EvmFactory as EvmFactory>::Context<DB>>,
-    {
-        ScrollBlockExecutor::new(evm, ctx, self.spec.clone(), &self.receipt_builder)
+    fn evm_with_env<'a, DB: DynDatabase + 'a>(&self, db: DB, env: ScrollEvmEnv) -> ScrollEvm<'a> {
+        self.evm_factory.create_evm(db, env)
     }
 }
 
@@ -465,191 +456,304 @@ where
 mod tests {
     use super::*;
     use crate::{
-        L2_MESSAGE_QUEUE_ADDRESS, ScrollRethReceiptBuilder, ScrollTransactionIntoTxEnv,
-        TX_L1_FEE_PRECISION_U256, WITHDRAW_TRIE_ROOT_SLOT,
-        system_contracts::L1_GAS_PRICE_ORACLE_ADDRESS,
+        L2_MESSAGE_QUEUE_ADDRESS, ScrollRethReceiptBuilder, TX_L1_FEE_PRECISION_U256,
+        WITHDRAW_TRIE_ROOT_SLOT, test_utils::env,
     };
-    use alloc::boxed::Box;
-    use alloy_evm::{EvmEnv, block::OnStateHook};
-    use alloy_primitives::{Address, Bytes, keccak256};
-    use dogeos_chainspec::{
-        DOGEOS_CHIKYU, DOGEOS_MAINNET, DogeosChainSpec, DogeosChainSpecBuilder,
+    use alloy_consensus::{Signed, TxLegacy, transaction::Recovered};
+    use alloy_primitives::{Address, Bytes, Signature, TxKind, keccak256};
+    use dogeos_chainspec::{DOGEOS_CHIKYU, DOGEOS_MAINNET, DogeosChainSpec};
+    use dogeos_evm2::{DogeOSSpecId, precompile::transfer::NATIVE_DOGE_TOKEN_ADDRESS};
+    use evm2::{AccountInfo, TxResult, evm::InMemoryDB};
+    use reth_evm::witness::ExecutionWitnessRecord;
+    use reth_storage_api::{HashedPostStateProvider, StateProofProvider};
+    use reth_storage_errors::provider::{ProviderError, ProviderResult};
+    use reth_trie_common::bundle_state::AccountInfoRevert;
+    use reth_trie_common::{
+        AccountProof, DecodedMultiProofV2, ExecutionWitnessMode, HashedPostState, MultiProof,
+        MultiProofTargets, MultiProofTargetsV2, TrieInput,
     };
-    use reth_revm::witness::ExecutionWitnessRecord;
-    use revm::{
-        Database,
-        context::{
-            BlockEnv, CfgEnv, TxEnv,
-            result::{ExecutionResult, HaltReason, ResultAndState, ResultGas},
-        },
-        database::{
-            CacheDB, EmptyDB, State,
-            states::{bundle_state::BundleRetention, reverts::AccountInfoRevert},
-        },
-        state::{Account, AccountInfo, EvmState},
-    };
-    use revm_scroll::{ScrollSpecId, precompile::transfer::NATIVE_DOGE_TOKEN_ADDRESS};
     use std::sync::{
         Arc, Mutex,
         atomic::{AtomicUsize, Ordering},
     };
 
+    fn empty_state_evm() -> ScrollEvm<'static> {
+        ScrollEvmFactory.create_evm(InMemoryDB::default(), env(DogeOSSpecId::TSUKI))
+    }
     type RecordedUpdates = Arc<Mutex<Vec<Vec<Address>>>>;
 
-    fn recording_hook() -> (RecordedUpdates, Box<dyn OnStateHook>) {
+    fn recording_hook() -> (RecordedUpdates, impl FnMut(StateUpdate) + Send + 'static) {
         let updates = Arc::new(Mutex::new(Vec::new()));
-        let hook_updates = Arc::clone(&updates);
-        let hook = Box::new(move |state: EvmState| {
-            let mut keys = state.keys().copied().collect::<Vec<_>>();
+        let clone = Arc::clone(&updates);
+        (updates, move |state: StateUpdate| {
+            let mut keys = state
+                .accounts
+                .iter()
+                .map(|account| account.address)
+                .collect::<Vec<_>>();
             keys.sort_unstable();
-            hook_updates.lock().unwrap().push(keys);
-        });
-        (updates, hook)
+            clone.lock().unwrap().push(keys);
+        })
     }
-
-    fn empty_state_evm()
-    -> impl EvmExt<DB = State<EmptyDB>, Tx = ScrollTransactionIntoTxEnv<TxEnv>, HaltReason = HaltReason>
-    {
-        let state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
-        ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default().create_evm(
-            state,
-            EvmEnv::new(
-                CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-                BlockEnv::default(),
-            ),
+    fn executor() -> ScrollBlockExecutor<'static, ScrollRethReceiptBuilder, Arc<DogeosChainSpec>> {
+        ScrollBlockExecutor::new(
+            empty_state_evm(),
+            ScrollBlockExecutionCtx::default(),
+            DOGEOS_MAINNET.clone(),
+            ScrollRethReceiptBuilder,
         )
     }
-
-    fn transaction_result(address: Address) -> ScrollTxResult<HaltReason> {
-        let mut account = Account::from(AccountInfo {
-            balance: U256::ONE,
-            ..Default::default()
-        });
-        account.mark_touch();
-
+    fn transaction_result(address: Address) -> ScrollTxResult {
+        let mut state = PendingState::default();
+        state.insert_account(
+            address,
+            None,
+            Some(AccountInfo::default().with_balance(U256::ONE)),
+        );
         ScrollTxResult {
-            result: ResultAndState {
-                result: ExecutionResult::Revert {
-                    gas: ResultGas::default(),
-                    logs: Vec::new(),
-                    output: Bytes::new(),
-                },
-                state: [(address, account)].into_iter().collect(),
+            result: TxResultWithState {
+                result: TxResult::<DogeOSTypes>::default(),
+                pending_state: state,
+                ..Default::default()
             },
             l1_fee: U256::ZERO,
             tx_type: 0,
         }
     }
-
     fn execute_with_compression_infos(
         tx_count: u64,
         info_count: usize,
-    ) -> Result<BlockExecutionResult<dogeos_reth_primitives::ScrollReceipt>, BlockExecutionError>
+    ) -> Result<BlockExecutionOutput<dogeos_reth_primitives::ScrollReceipt>, BlockExecutionError>
     {
-        use alloy_consensus::{Signed, TxLegacy, transaction::Recovered};
-        use alloy_primitives::{Signature, TxKind};
-        use dogeos_reth_primitives::ScrollTransactionSigned;
-
-        let sender = Address::repeat_byte(0x55);
         let transactions = (0..tx_count)
             .map(|nonce| {
-                let tx = TxLegacy {
-                    nonce,
-                    gas_limit: 21_000,
-                    to: TxKind::Call(Address::repeat_byte(0x66)),
-                    ..Default::default()
-                };
-                let signed = Signed::new_unchecked(tx, Signature::test_signature(), B256::ZERO);
-                ScrollTransactionSigned::from(signed)
+                dogeos_reth_primitives::ScrollTransactionSigned::from(Signed::new_unchecked(
+                    TxLegacy {
+                        nonce,
+                        gas_limit: 21_000,
+                        to: TxKind::Call(Address::repeat_byte(0x66)),
+                        ..Default::default()
+                    },
+                    Signature::test_signature(),
+                    B256::ZERO,
+                ))
             })
             .collect::<Vec<_>>();
-        let executor = ScrollBlockExecutor::new(
-            empty_state_evm(),
-            ScrollBlockExecutionCtx::default(),
-            DOGEOS_MAINNET.clone(),
-            ScrollRethReceiptBuilder,
-        );
-        executor.execute_block_with_compression_cache(
+        executor().execute_block_with_compression_cache(
             transactions
                 .iter()
-                .map(|tx| Recovered::new_unchecked(tx, sender)),
+                .map(|tx| Recovered::new_unchecked(tx, Address::repeat_byte(0x55))),
             vec![(TX_L1_FEE_PRECISION_U256, 1); info_count],
         )
     }
-
     #[test]
     fn compression_cache_executes_every_transaction_when_counts_match() {
-        let result = execute_with_compression_infos(3, 3).unwrap();
-        assert_eq!(result.receipts.len(), 3);
+        assert_eq!(
+            execute_with_compression_infos(3, 3).unwrap().receipts.len(),
+            3
+        );
     }
-
     #[test]
     fn compression_cache_rejects_mismatched_counts() {
-        for (info_count, expected_error) in [
+        for (count, message) in [
             (2, "fewer compression infos than transactions"),
             (4, "more compression infos than transactions"),
         ] {
-            let err = execute_with_compression_infos(3, info_count).unwrap_err();
-            assert_eq!(err.to_string(), expected_error);
+            assert_eq!(
+                execute_with_compression_infos(3, count)
+                    .unwrap_err()
+                    .to_string(),
+                message
+            );
         }
     }
-
     #[test]
     fn executor_forwards_transaction_state_hooks_with_receipt_indices() {
+        let mut executor = executor();
+        let (updates, hook) = recording_hook();
+        assert!(executor.set_state_hook(hook));
+        let first = Address::repeat_byte(0x11);
+        let second = Address::repeat_byte(0x22);
+        executor
+            .commit_transaction(transaction_result(first))
+            .unwrap();
+        executor
+            .commit_transaction(transaction_result(second))
+            .unwrap();
+        assert_eq!(*updates.lock().unwrap(), [vec![first], vec![second]]);
+        assert_eq!(executor.receipts.len(), 2);
+        let bundle = executor.into_state();
+        assert_eq!(
+            bundle.state[&first].info.as_ref().unwrap().balance,
+            U256::ONE
+        );
+        assert_eq!(
+            bundle.state[&second].info.as_ref().unwrap().balance,
+            U256::ONE
+        );
+    }
+    #[test]
+    fn rejected_transaction_preserves_hash_nonce_classification_and_state() {
+        let sender = Address::repeat_byte(0x55);
+        let mut db = InMemoryDB::default();
+        db.insert_account_info(&sender, AccountInfo::default().with_nonce(1));
+        let evm = ScrollEvmFactory.create_evm(db, env(DogeOSSpecId::TSUKI));
         let mut executor = ScrollBlockExecutor::new(
-            empty_state_evm(),
+            evm,
             ScrollBlockExecutionCtx::default(),
             DOGEOS_MAINNET.clone(),
             ScrollRethReceiptBuilder,
         );
         let (updates, hook) = recording_hook();
-        let first = Address::repeat_byte(0x11);
-        let second = Address::repeat_byte(0x22);
-        executor
-            .evm_mut()
-            .db_mut()
-            .load_cache_account(first)
-            .unwrap();
-        executor
-            .evm_mut()
-            .db_mut()
-            .load_cache_account(second)
-            .unwrap();
-        executor.evm_mut().db_mut().set_state_hook(Some(hook));
+        executor.set_state_hook(hook);
+        let tx = dogeos_reth_primitives::ScrollTransactionSigned::from(Signed::new_unchecked(
+            TxLegacy {
+                gas_limit: 21_000,
+                to: TxKind::Call(Address::repeat_byte(0x66)),
+                ..Default::default()
+            },
+            Signature::test_signature(),
+            B256::repeat_byte(0x99),
+        ));
+        let error = executor
+            .execute_transaction_without_commit(Recovered::new_unchecked(&tx, sender))
+            .unwrap_err();
+        let BlockExecutionError::Validation(BlockValidationError::InvalidTx { hash, error }) =
+            error
+        else {
+            panic!("expected transaction validation error");
+        };
+        assert_eq!(hash, tx.trie_hash());
+        assert!(error.is_nonce_too_low());
+        assert_eq!(
+            error
+                .as_any()
+                .downcast_ref::<evm2::registry::HandlerError>(),
+            Some(&evm2::registry::HandlerError::InvalidNonce {
+                expected: 1,
+                got: 0
+            })
+        );
+        assert!(updates.lock().unwrap().is_empty());
+        assert!(executor.receipts().is_empty());
+        assert!(executor.into_state().state.is_empty());
+    }
 
-        executor.commit_transaction(transaction_result(first));
-        executor.commit_transaction(transaction_result(second));
+    #[test]
+    fn simulated_block_without_fee_charging_reports_zero_l1_fee() {
+        let sender = Address::repeat_byte(0x55);
+        let mut db = InMemoryDB::default();
+        db.insert_account_info(
+            &sender,
+            AccountInfo::default().with_balance(U256::from(100)),
+        );
+        let mut environment = env(DogeOSSpecId::TSUKI_V2);
+        environment
+            .version
+            .features
+            .remove(evm2::EvmFeatures::FEE_CHARGE);
+        environment
+            .version
+            .features
+            .remove(evm2::EvmFeatures::BALANCE_CHECK);
+        environment
+            .version
+            .features
+            .remove(evm2::EvmFeatures::BALANCE_TOP_UP);
+        let evm = ScrollEvmFactory.create_evm(db, environment);
+        let mut executor = ScrollBlockExecutor::new(
+            evm,
+            ScrollBlockExecutionCtx::default(),
+            DOGEOS_MAINNET.clone(),
+            ScrollRethReceiptBuilder,
+        );
+        let tx = dogeos_reth_primitives::ScrollTransactionSigned::from(Signed::new_unchecked(
+            TxLegacy {
+                gas_price: 1_000_000_000,
+                gas_limit: 100_000,
+                to: TxKind::Call(Address::repeat_byte(0x66)),
+                input: vec![0; 256].into(),
+                ..Default::default()
+            },
+            Signature::test_signature(),
+            B256::ZERO,
+        ));
+        let output = executor
+            .execute_transaction_without_commit(Recovered::new_unchecked(&tx, sender))
+            .unwrap();
+        assert_eq!(output.l1_fee, U256::ZERO);
+        // Even metadata retained from a simulation must not re-enable fee calculation.
+        assert!(
+            executor
+                .evm
+                .inner()
+                .tx_env()
+                .ext
+                .l1_fee_inputs
+                .rlp_bytes
+                .is_some()
+        );
+        executor.commit_transaction(output).unwrap();
+        assert_eq!(executor.receipts()[0].l1_fee(), U256::ZERO);
+        assert_eq!(
+            executor.evm.account_info(&sender).unwrap().unwrap().balance,
+            U256::from(100)
+        );
+        assert!(executor.gas_used > 0);
+    }
 
-        let updates = updates.lock().unwrap();
-        assert_eq!(updates.len(), 2);
-        assert_eq!(updates[0], [first]);
-        assert_eq!(updates[1], [second]);
+    #[test]
+    fn history_call_emits_exactly_one_state_hook_and_persists_its_write() {
+        let history = alloy_eips::eip2935::HISTORY_STORAGE_ADDRESS;
+        let mut db = InMemoryDB::default();
+        for (address, account) in &DOGEOS_MAINNET.genesis.alloc {
+            let info = AccountInfo::default()
+                .with_balance(account.balance)
+                .with_nonce(account.nonce.unwrap_or_default())
+                .with_code(evm2::bytecode::Bytecode::new_raw(
+                    account.code.clone().unwrap_or_default(),
+                ));
+            db.insert_account_info(address, info);
+            for (slot, value) in account.storage_slots() {
+                db.insert_account_storage(address, &U256::from_be_bytes(slot.0), &value);
+            }
+        }
+        let mut environment = env(DogeOSSpecId::TSUKI_V2);
+        environment.block_env.number = U256::ONE;
+        environment.block_env.timestamp = U256::from(DOGEOS_MAINNET.genesis_timestamp() + 1);
+        let parent_hash = B256::repeat_byte(0x42);
+        let evm = ScrollEvmFactory.create_evm(db, environment);
+        let mut executor = ScrollBlockExecutor::new(
+            evm,
+            ScrollBlockExecutionCtx { parent_hash },
+            DOGEOS_MAINNET.clone(),
+            ScrollRethReceiptBuilder,
+        );
+        let (updates, hook) = recording_hook();
+        executor.set_state_hook(hook);
+        executor.apply_pre_execution_changes().unwrap();
+        assert_eq!(*updates.lock().unwrap(), [vec![history]]);
+        let output = executor.finish().unwrap();
+        assert_eq!(
+            output.storage(&history, U256::ZERO),
+            Some(U256::from_be_bytes(parent_hash.0))
+        );
+        assert!(output.receipts.is_empty());
+        assert_eq!(output.gas_used, 0);
     }
 
     #[test]
     fn executor_forwards_pre_block_transition_state_hooks() {
-        let mut executor = ScrollBlockExecutor::new(
-            empty_state_evm(),
-            ScrollBlockExecutionCtx::default(),
-            DOGEOS_MAINNET.clone(),
-            ScrollRethReceiptBuilder,
-        );
+        let mut executor = executor();
         let (updates, hook) = recording_hook();
-        executor.evm_mut().db_mut().set_state_hook(Some(hook));
-
+        executor.set_state_hook(hook);
         executor.apply_pre_execution_changes().unwrap();
-
         let updates = updates.lock().unwrap();
-        // Feynman and GalileoV2 each update the oracle; Tsuki updates NativeDOGE. Each
-        // transition must reach the database hook exactly once (there is no blockhash call at 0).
         assert_eq!(updates.len(), 3);
         assert_eq!(
             updates
                 .iter()
-                .filter(|keys| keys.contains(&L1_GAS_PRICE_ORACLE_ADDRESS))
+                .filter(|keys| keys.contains(&crate::system_contracts::L1_GAS_PRICE_ORACLE_ADDRESS))
                 .count(),
             2
         );
@@ -660,55 +764,70 @@ mod tests {
                 .count(),
             1
         );
-        let keys = updates
-            .iter()
-            .flat_map(|keys| keys.iter().copied())
-            .collect::<Vec<_>>();
-        assert!(keys.contains(&L1_GAS_PRICE_ORACLE_ADDRESS));
-        assert!(keys.contains(&NATIVE_DOGE_TOKEN_ADDRESS));
     }
-
-    /// At the first TsukiV2 block the executor swaps Chikyu's legacy withdrawal queue for the
-    /// mainnet hash-chain queue; earlier blocks keep it. The databases of the node and of the
-    /// stateless guest return the code hash without the code, so the swap must not need the code.
     #[test]
     fn executor_replaces_the_legacy_withdrawal_queue_at_tsuki_v2() {
-        let legacy_code = DOGEOS_CHIKYU.genesis.alloc[&L2_MESSAGE_QUEUE_ADDRESS]
+        let code = DOGEOS_CHIKYU.genesis.alloc[&L2_MESSAGE_QUEUE_ADDRESS]
             .code
             .clone()
             .unwrap();
-        let legacy_info = AccountInfo {
+        let legacy = AccountInfo {
             balance: U256::from(7),
             nonce: 3,
-            code_hash: keccak256(&legacy_code),
-            code: None,
+            code_hash: keccak256(&code),
             ..Default::default()
         };
-        let root = U256::from(0x51ec);
-        let execute = |timestamp: u64, spec: Arc<DogeosChainSpec>| {
-            // Seed the backing database, so only the executor's reads fill the witness cache.
-            let mut db = CacheDB::new(EmptyDB::default());
-            db.insert_account_info(L2_MESSAGE_QUEUE_ADDRESS, legacy_info.clone());
-            db.insert_account_storage(L2_MESSAGE_QUEUE_ADDRESS, WITHDRAW_TRIE_ROOT_SLOT, root)
-                .unwrap();
-            db.insert_account_storage(
-                L2_MESSAGE_QUEUE_ADDRESS,
-                crate::NEXT_MESSAGE_INDEX_SLOT,
-                U256::from(1173),
-            )
+        let expected_code = DOGEOS_MAINNET.genesis.alloc[&L2_MESSAGE_QUEUE_ADDRESS]
+            .code
+            .clone()
             .unwrap();
-            let state = State::builder()
-                .with_database(db)
-                .with_bundle_update()
-                .build();
-            let block = BlockEnv {
-                timestamp: U256::from(timestamp),
-                ..Default::default()
-            };
-            let evm = ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default().create_evm(
-                state,
-                EvmEnv::new(CfgEnv::new_with_spec(ScrollSpecId::TSUKI_V2), block),
+        let expected_hash = keccak256(&expected_code);
+        let activation = dogeos_hardforks::CHIKYU_TSUKI_V2_TIMESTAMP;
+        for (timestamp, spec, changed) in [
+            (activation - 1, DOGEOS_CHIKYU.clone(), false),
+            (activation, DOGEOS_CHIKYU.clone(), true),
+            (activation + 12, DOGEOS_CHIKYU.clone(), true),
+            (
+                activation + 12,
+                Arc::new(
+                    dogeos_chainspec::DogeosChainSpecBuilder::dogeos_chikyu()
+                        .with_fork(
+                            DogeosHardfork::TsukiV2,
+                            dogeos_hardforks::ForkCondition::Never,
+                        )
+                        .build(DOGEOS_CHIKYU.config),
+                ),
+                false,
+            ),
+            (
+                activation - 1,
+                Arc::new(
+                    dogeos_chainspec::DogeosChainSpecBuilder::dogeos_chikyu()
+                        .with_fork(
+                            DogeosHardfork::TsukiV2,
+                            dogeos_hardforks::ForkCondition::Timestamp(0),
+                        )
+                        .build(DOGEOS_CHIKYU.config),
+                ),
+                true,
+            ),
+        ] {
+            let mut db = InMemoryDB::default();
+            // No bytecode is installed: comparing the legacy hash must not load its runtime.
+            db.insert_account_info(&L2_MESSAGE_QUEUE_ADDRESS, legacy.clone());
+            db.insert_account_storage(
+                &L2_MESSAGE_QUEUE_ADDRESS,
+                &WITHDRAW_TRIE_ROOT_SLOT,
+                &U256::from(0x51ec),
             );
+            db.insert_account_storage(
+                &L2_MESSAGE_QUEUE_ADDRESS,
+                &crate::NEXT_MESSAGE_INDEX_SLOT,
+                &U256::from(1173),
+            );
+            let mut environment = env(DogeOSSpecId::TSUKI_V2);
+            environment.block_env.timestamp = U256::from(timestamp);
+            let evm = ScrollEvmFactory.create_evm(db, environment);
             let mut executor = ScrollBlockExecutor::new(
                 evm,
                 ScrollBlockExecutionCtx::default(),
@@ -716,174 +835,85 @@ mod tests {
                 ScrollRethReceiptBuilder,
             );
             let (updates, hook) = recording_hook();
-            executor.evm_mut().db_mut().set_state_hook(Some(hook));
+            executor.set_state_hook(hook);
             executor.apply_pre_execution_changes().unwrap();
-            let touched = updates
-                .lock()
+            assert_eq!(
+                updates
+                    .lock()
+                    .unwrap()
+                    .iter()
+                    .any(|keys| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS)),
+                changed
+            );
+            let info = executor
+                .evm
+                .state_db_mut()
+                .get_account(&L2_MESSAGE_QUEUE_ADDRESS)
                 .unwrap()
-                .iter()
-                .any(|keys| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS));
-            (touched, executor)
-        };
-
-        let tsuki_v2 = dogeos_hardforks::CHIKYU_TSUKI_V2_TIMESTAMP;
-        let mainnet_queue_hash = keccak256(
-            DOGEOS_MAINNET.genesis.alloc[&L2_MESSAGE_QUEUE_ADDRESS]
-                .code
-                .as_ref()
-                .unwrap(),
-        );
-        // Executes the block's pre-execution changes; returns whether the queue was touched and
-        // its code hash afterwards.
-        let swap = |timestamp: u64, spec: Arc<DogeosChainSpec>| {
-            let (touched, mut executor) = execute(timestamp, spec);
-            let db = executor.evm_mut().db_mut();
-            let info = db.basic(L2_MESSAGE_QUEUE_ADDRESS).unwrap().unwrap();
-            (touched, info.code_hash)
-        };
-        let chikyu = || Arc::clone(&DOGEOS_CHIKYU);
-        assert_eq!(swap(tsuki_v2 - 1, chikyu()), (false, legacy_info.code_hash));
-        // The swap is keyed on the queue's code, so it also happens when the first TsukiV2 block
-        // lands after the activation time.
-        assert_eq!(swap(tsuki_v2 + 12, chikyu()), (true, mainnet_queue_hash));
-        // It follows the network's TsukiV2 schedule: never without it, from genesis with it.
-        for (condition, expected) in [
-            (
-                dogeos_hardforks::ForkCondition::Never,
-                (false, legacy_info.code_hash),
-            ),
-            (
-                dogeos_hardforks::ForkCondition::Timestamp(0),
-                (true, mainnet_queue_hash),
-            ),
-        ] {
-            let spec = DogeosChainSpecBuilder::dogeos_chikyu()
-                .with_fork(dogeos_hardforks::DogeosHardfork::TsukiV2, condition)
-                .build(DOGEOS_CHIKYU.config);
-            assert_eq!(swap(tsuki_v2 + 12, Arc::new(spec)), expected);
+                .unwrap();
+            assert_eq!(
+                info.code_hash,
+                if changed {
+                    expected_hash
+                } else {
+                    legacy.code_hash
+                }
+            );
+            assert_eq!((info.balance, info.nonce), (legacy.balance, legacy.nonce));
+            assert_eq!(
+                executor
+                    .evm
+                    .state_db_mut()
+                    .get_storage(&L2_MESSAGE_QUEUE_ADDRESS, &WITHDRAW_TRIE_ROOT_SLOT)
+                    .unwrap(),
+                U256::from(0x51ec)
+            );
+            if changed {
+                let bundle = core::mem::take(&mut executor.state).into_bundle();
+                assert_eq!(
+                    bundle.contracts[&expected_hash].original_bytes(),
+                    expected_code
+                );
+                let (_, revert) = bundle.reverts[0]
+                    .iter()
+                    .find(|(address, _)| *address == L2_MESSAGE_QUEUE_ADDRESS)
+                    .unwrap();
+                assert_eq!(revert.account, AccountInfoRevert::RevertTo(legacy.clone()));
+                assert!(!revert.wipe_storage);
+                assert!(!bundle.state[&L2_MESSAGE_QUEUE_ADDRESS].was_destroyed());
+                let record = record_witness_targets(executor.evm.inner().overlay_db());
+                assert!(
+                    record
+                        .hashed_state
+                        .accounts
+                        .contains_key(&keccak256(L2_MESSAGE_QUEUE_ADDRESS))
+                );
+                let (updates, hook) = recording_hook();
+                executor.set_state_hook(hook);
+                executor.apply_pre_execution_changes().unwrap();
+                assert!(updates.lock().unwrap().is_empty());
+            }
         }
-
-        let (touched, mut executor) = execute(tsuki_v2, chikyu());
-        assert!(touched);
-        let mainnet_queue = DOGEOS_MAINNET.genesis.alloc[&L2_MESSAGE_QUEUE_ADDRESS]
-            .code
-            .clone()
-            .unwrap();
-        let code_hash = keccak256(&mainnet_queue);
-        let db = executor.evm_mut().db_mut();
-        // The witness carries the queue account; the replacement code is a constant of the executor.
-        let record = record_witness_targets(db);
-        assert!(
-            record
-                .hashed_state
-                .accounts
-                .contains_key(&keccak256(L2_MESSAGE_QUEUE_ADDRESS))
-        );
-
-        let info = db.basic(L2_MESSAGE_QUEUE_ADDRESS).unwrap().unwrap();
-        assert_eq!(info.code_hash, code_hash);
-        assert_eq!(
-            db.storage(L2_MESSAGE_QUEUE_ADDRESS, WITHDRAW_TRIE_ROOT_SLOT)
-                .unwrap(),
-            root
-        );
-
-        db.merge_transitions(BundleRetention::Reverts);
-        assert_eq!(
-            db.bundle_state.contracts[&code_hash].original_bytes(),
-            mainnet_queue
-        );
-        // Unwinding the TsukiV2 block puts the legacy account back.
-        let revert = db.bundle_state.reverts[0]
-            .iter()
-            .find(|(address, _)| *address == L2_MESSAGE_QUEUE_ADDRESS)
-            .map(|(_, revert)| &revert.account);
-        assert_eq!(revert, Some(&AccountInfoRevert::RevertTo(legacy_info)));
-        // The swap keeps the queue's storage, so neither the bundle nor its revert wipes it.
-        let reverts = &db.bundle_state.reverts[0];
-        let (_, queue_revert) = reverts
-            .iter()
-            .find(|(address, _)| *address == L2_MESSAGE_QUEUE_ADDRESS)
-            .unwrap();
-        assert!(!queue_revert.wipe_storage);
-        assert!(!db.bundle_state.state[&L2_MESSAGE_QUEUE_ADDRESS].was_destroyed());
-        let info = db.bundle_state.state[&L2_MESSAGE_QUEUE_ADDRESS]
-            .info
-            .as_ref()
-            .unwrap();
-        assert_eq!((info.balance, info.nonce), (U256::from(7), 3));
-
-        // The next TsukiV2 block on the swapped state leaves the queue alone.
-        executor.evm_mut().ctx_mut().block.timestamp = U256::from(tsuki_v2 + 12);
-        let (updates, hook) = recording_hook();
-        executor.evm_mut().db_mut().set_state_hook(Some(hook));
-        executor.apply_pre_execution_changes().unwrap();
-        assert!(
-            !updates
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|keys| keys.contains(&L2_MESSAGE_QUEUE_ADDRESS))
-        );
-        let db = executor.evm_mut().db_mut();
-        assert_eq!(
-            db.basic(L2_MESSAGE_QUEUE_ADDRESS)
-                .unwrap()
-                .unwrap()
-                .code_hash,
-            code_hash
-        );
-        assert_eq!(
-            db.storage(L2_MESSAGE_QUEUE_ADDRESS, WITHDRAW_TRIE_ROOT_SLOT)
-                .unwrap(),
-            root
-        );
-        assert_eq!(
-            db.storage(L2_MESSAGE_QUEUE_ADDRESS, crate::NEXT_MESSAGE_INDEX_SLOT)
-                .unwrap(),
-            U256::from(1173)
-        );
     }
-
     #[test]
     fn clearing_executor_state_hook_drops_previous_hook_once() {
         struct DropCounter(Arc<AtomicUsize>);
-
         impl Drop for DropCounter {
             fn drop(&mut self) {
                 self.0.fetch_add(1, Ordering::Relaxed);
             }
         }
-
-        let mut executor = ScrollBlockExecutor::new(
-            empty_state_evm(),
-            ScrollBlockExecutionCtx::default(),
-            DOGEOS_MAINNET.clone(),
-            ScrollRethReceiptBuilder,
-        );
+        let mut executor = executor();
         let drops = Arc::new(AtomicUsize::new(0));
         let guard = DropCounter(Arc::clone(&drops));
-        executor
-            .evm_mut()
-            .db_mut()
-            .set_state_hook(Some(Box::new(move |_: EvmState| {
-                let _ = &guard;
-            })));
+        executor.set_state_hook(move |_| {
+            let _ = &guard;
+        });
         assert_eq!(drops.load(Ordering::Relaxed), 0);
-
-        executor.evm_mut().db_mut().set_state_hook(None);
-
+        executor.clear_state_hook();
         assert_eq!(drops.load(Ordering::Relaxed), 1);
-    }
-    fn set_overhead(db: &mut State<EmptyDB>, overhead: u64) {
-        db.insert_account_with_storage(
-            DOGEOS_MAINNET.config.l1_config.l2_system_config_address,
-            Default::default(),
-            revm::database::states::plain_account::PlainStorage::from_iter([(
-                U256::from(101),
-                U256::from(overhead),
-            )]),
-        );
+        drop(executor);
+        assert_eq!(drops.load(Ordering::Relaxed), 1);
     }
 
     struct RecordedWitness {
@@ -893,25 +923,23 @@ mod tests {
 
     // Capture the targets supplied to the proof provider by the public witness API. This keeps
     // the account/slot/preimage regressions independent of ExecutionWitnessRecord's internals.
-    fn record_witness_targets<DB>(state: &State<DB>) -> RecordedWitness {
-        use reth_storage_api::{HashedPostStateProvider, StateProofProvider};
-        use reth_storage_errors::provider::{ProviderError, ProviderResult};
-        use reth_trie_common::{
-            AccountProof, DecodedMultiProofV2, ExecutionWitnessMode, HashedPostState, MultiProof,
-            MultiProofTargets, MultiProofTargetsV2, TrieInput,
-        };
-
+    fn record_witness_targets<DB>(state: &evm2::evm::CacheDB<DB>) -> RecordedWitness {
         #[derive(Default)]
         struct ProofTargets(Mutex<Option<HashedPostState>>);
 
         impl HashedPostStateProvider for ProofTargets {
-            fn hashed_post_state(
-                &self,
-                state: &revm::database::BundleState,
-            ) -> ProviderResult<HashedPostState> {
+            fn hashed_post_state(&self, state: &BundleState) -> ProviderResult<HashedPostState> {
                 Ok(HashedPostState::from_bundle_state::<
                     reth_trie_common::KeccakKeyHasher,
                 >(&state.state))
+            }
+        }
+        impl reth_storage_api::AccountReader for ProofTargets {
+            fn basic_account(
+                &self,
+                _: &Address,
+            ) -> ProviderResult<Option<reth_primitives_traits::Account>> {
+                Ok(None)
             }
         }
         impl StateProofProvider for ProofTargets {
@@ -961,7 +989,10 @@ mod tests {
     fn witness_after_pre_execution(overhead: Option<u64>) -> RecordedWitness {
         let mut evm = empty_state_evm();
         if let Some(overhead) = overhead {
-            set_overhead(evm.db_mut(), overhead);
+            let address = DOGEOS_MAINNET.config.l1_config.l2_system_config_address;
+            let db = evm.inner_mut().overlay_db_mut();
+            db.insert_account_info(&address, AccountInfo::default());
+            db.insert_account_storage(&address, &U256::from(101), &U256::from(overhead));
         }
         let mut executor = ScrollBlockExecutor::new(
             evm,
@@ -970,7 +1001,7 @@ mod tests {
             ScrollRethReceiptBuilder,
         );
         executor.apply_pre_execution_changes().unwrap();
-        record_witness_targets(executor.evm_mut().db_mut())
+        record_witness_targets(executor.evm.inner().overlay_db())
     }
 
     #[test]

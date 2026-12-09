@@ -7,6 +7,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+evm2.workspace = true
+dogeos-evm2.workspace = true
 alloy-consensus.workspace = true
 alloy-primitives.workspace = true
 alloy-rpc-types-engine.workspace = true
@@ -58,7 +60,4 @@ reth-consensus.workspace = true
 reth-db.workspace = true
 reth-db-common.workspace = true
 reth-provider = { workspace = true, features = ["test-utils"] }
-reth-revm.workspace = true
 reth-trie-common.workspace = true
-revm.workspace = true
-revm-scroll.workspace = true

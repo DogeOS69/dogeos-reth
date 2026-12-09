@@ -34,7 +34,7 @@ already active, choose a coordinated future timestamp: all sequencers, followers
 must use the same value. The key does not change the genesis block hash.
 
 The schedule is shared by payload construction, the import base-fee check, pool fee prediction,
-and fee RPCs. TsukiV2 also switches execution rules in `revm-scroll` (`ScrollSpecId::TSUKI_V2`).
+and fee RPCs. TsukiV2 also switches execution rules in `dogeos-evm2` (`DogeOSSpecId::TSUKI_V2`).
 An activation after Tsuki and after genesis participates in the fork-ID schedule, so
 un-upgraded peers disconnect at the activation. The header validator's 420,000 gwei upper bound
 is not gated. Before TsukiV2 the formula clamps every base fee, overhead included, to 10 gwei.

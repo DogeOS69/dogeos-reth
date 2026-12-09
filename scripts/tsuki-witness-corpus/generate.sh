@@ -33,7 +33,7 @@ done
 
 # Always build the current source; Cargo serializes builds sharing the target directory.
 binary="$(cd "$repo_root" && cargo metadata --no-deps --format-version 1 --locked | jq -r .target_directory)/debug/dogeos-reth"
-(cd "$repo_root" && cargo build --locked -p dogeos-reth --jobs 8)
+(cd "$repo_root" && cargo build --locked -p dogeos-reth --jobs "${CARGO_BUILD_JOBS:-3}")
 node_commit="$(git -C "$repo_root" rev-parse HEAD)"
 
 rm -rf "$out_dir"

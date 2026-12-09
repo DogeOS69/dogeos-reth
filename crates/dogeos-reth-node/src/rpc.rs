@@ -6,12 +6,12 @@ use dogeos_reth_primitives::ScrollReceipt;
 use dogeos_reth_rpc::{DogeosRpcConverter, dogeos_rpc_converter};
 use reth_node_builder::{
     FullNodeComponents,
-    rpc::{EthApiBuilder, EthApiCtx},
+    rpc::{EthApiBuilder, EthApiCtx, RpcNodeCoreFor},
 };
 use reth_primitives_traits::SealedHeader;
 use reth_rpc::EthApi;
 use reth_rpc_convert::RpcConvert;
-use reth_rpc_eth_api::{FullEthApiServer, helpers::pending_block::PendingEnvBuilder};
+use reth_rpc_eth_api::helpers::pending_block::PendingEnvBuilder;
 use reth_rpc_eth_types::{EthApiError, error::FromEvmError};
 use reth_storage_api::ReceiptProvider;
 use std::sync::{Arc, Mutex};
@@ -99,11 +99,9 @@ where
             Error = EthApiError,
             Network = dogeos_rpc_types::Scroll,
         >,
-    EthApi<N, DogeosRpcConverter<N::Provider>>:
-        FullEthApiServer<Provider = N::Provider, Pool = N::Pool>,
     EthApiError: FromEvmError<ScrollEvmConfig>,
 {
-    type EthApi = EthApi<N, DogeosRpcConverter<N::Provider>>;
+    type EthApi = EthApi<RpcNodeCoreFor<N>, DogeosRpcConverter<N::Provider>>;
 
     async fn build_eth_api(self, ctx: EthApiCtx<'_, N>) -> eyre::Result<Self::EthApi> {
         if let Some(manager) = self.scroll_wire.take() {
@@ -119,26 +117,11 @@ where
         }
 
         let converter = dogeos_rpc_converter(ctx.components.provider().clone());
-        let config = ctx.config;
-        Ok(
-            reth_rpc::EthApiBuilder::new_with_components(ctx.components.clone())
-                .eth_cache(ctx.cache)
-                .task_spawner(ctx.components.task_executor().clone())
-                .gas_cap(config.rpc_gas_cap.into())
-                .max_simulate_blocks(config.rpc_max_simulate_blocks)
-                .eth_proof_window(config.eth_proof_window)
-                .fee_history_cache_config(config.fee_history_cache)
-                .proof_permits(config.proof_permits)
-                .gas_oracle_config(config.gas_oracle)
-                .max_batch_size(config.max_batch_size)
-                .max_blocking_io_requests(config.max_blocking_io_requests)
-                .pending_block_kind(config.pending_block_kind)
-                .evm_memory_limit(config.rpc_evm_memory_limit)
-                .force_blob_sidecar_upcasting(config.force_blob_sidecar_upcasting)
-                .with_rpc_converter(converter)
-                .with_pending_env_builder(DogeosPendingEnvBuilder)
-                .build(),
-        )
+        Ok(ctx
+            .eth_api_builder()
+            .with_rpc_converter(converter)
+            .with_pending_env_builder(DogeosPendingEnvBuilder)
+            .build())
     }
 }
 

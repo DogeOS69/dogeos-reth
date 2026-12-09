@@ -57,7 +57,7 @@ pub type DogeosComponents<Node> =
     <DogeosComponentsBuilder<Node> as NodeComponentsBuilder<Node>>::Components;
 pub type DogeosNodeAdapter<Node> = NodeAdapter<Node, DogeosComponents<Node>>;
 pub type DogeosEthApi<Node> = reth_rpc::EthApi<
-    Node,
+    reth_node_builder::rpc::RpcNodeCoreFor<Node>,
     dogeos_reth_rpc::DogeosRpcConverter<<Node as reth_node_builder::FullNodeTypes>::Provider>,
 >;
 

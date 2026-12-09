@@ -1,6 +1,7 @@
 use alloy_consensus::BlockHeader;
 use alloy_eips::Encodable2718;
 use alloy_primitives::{B256, U256};
+use dogeos_evm2::l1block::{L1_GAS_PRICE_ORACLE_ADDRESS, L1BlockInfo};
 use dogeos_hardforks::DogeosHardforks;
 use dogeos_protocol_types::ScrollTransaction;
 use dogeos_reth_evm::{
@@ -9,17 +10,16 @@ use dogeos_reth_evm::{
 };
 use parking_lot::{Mutex, RwLock};
 use reth_chainspec::ChainSpecProvider;
+use reth_evm::database::StateProviderDatabase;
 use reth_primitives_traits::{
     BlockTy, GotExpected, SealedBlock, transaction::error::InvalidTransactionError,
 };
-use reth_revm::database::StateProviderDatabase;
 use reth_storage_api::{AccountReader, BlockReaderIdExt, StateProviderFactory};
 use reth_storage_errors::provider::ProviderError;
 use reth_transaction_pool::{
     EthPoolTransaction, EthTransactionValidator, TransactionOrigin, TransactionValidationOutcome,
     TransactionValidator,
 };
-use revm_scroll::l1block::{L1_GAS_PRICE_ORACLE_ADDRESS, L1BlockInfo};
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -618,6 +618,10 @@ mod tests {
     use alloy_eips::Encodable2718;
     use alloy_primitives::{Address, Signature, TxKind};
     use dogeos_chainspec::{DOGEOS_CHIKYU, DOGEOS_DEV, DogeosChainSpec};
+    use dogeos_evm2::l1block::{
+        L1_BASE_FEE_SLOT, L1_BLOB_BASE_FEE_SLOT, L1_BLOB_SCALAR_SLOT, L1_COMMIT_SCALAR_SLOT,
+        PENALTY_FACTOR_SLOT, PENALTY_THRESHOLD_SLOT,
+    };
     use dogeos_reth_evm::ScrollEvmConfig;
     use dogeos_reth_primitives::{DogeosBlock, DogeosPrimitives, ScrollTransactionSigned};
     use reth_chainspec::{ChainInfo, EthChainSpec};
@@ -630,10 +634,6 @@ mod tests {
     use reth_transaction_pool::{
         PoolTransaction, TransactionValidationOutcome, blobstore::InMemoryBlobStore,
         validate::EthTransactionValidatorBuilder,
-    };
-    use revm_scroll::l1block::{
-        L1_BASE_FEE_SLOT, L1_BLOB_BASE_FEE_SLOT, L1_BLOB_SCALAR_SLOT, L1_COMMIT_SCALAR_SLOT,
-        PENALTY_FACTOR_SLOT, PENALTY_THRESHOLD_SLOT,
     };
     use std::{collections::BTreeMap, sync::Arc};
 

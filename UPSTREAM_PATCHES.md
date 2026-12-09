@@ -1,75 +1,80 @@
 # Upstream patch allowlist
 
-The execution baseline is official Reth **v2.8.1**
-`d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The node selects release tag
-`tsuki-v0.14.4-reth-v2.8.1`, locked to `490ae46caecc12850ef0fc5e8c2737a2025ddbad`.
-The tag adds only branch reference documentation to merged PR #25 revision
-`a4fa1c2dc4a97264af1078b6f412f27db07cb53c`. Its `UPSTREAM_PATCHES.md` records the
-source commits, regression tests and upstream-equivalence audit. Production Reth
-crates must come from this immutable source; the legacy `scroll-reth` fork is not
-permitted as a production dependency.
+Phase B uses official Reth **v2.11.0**
+`b9abbcc1b982755baa9021e6874e2e58936ca65f` as the direct base of a ported
+compatibility patch queue, without A1 ancestry. The node selects release tag
+`tsuki-v0.14.4-reth-v2.11.0`, locked to `0d49e1a7227e1ec938ed67cbfbe3656061693c54`.
+The tag adds only branch reference documentation to merged PR #26 revision
+`a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`. Its `UPSTREAM_PATCHES.md` records original
+sources, regressions and removal criteria. The DogeOS adapter is pinned at
+`0af9c49f3ca5f9e591730e6aadc6b12368186692` in `DogeOS69/dogeos-evm2`.
 
-The retained compatibility patches fall into the following five groups. The
-selected revision also includes the CI follow-up described below:
+| Retained group | Required behavior |
+| --- | --- |
+| Downloaded-header transformation | Run the asynchronous compatibility transform after raw peer heuristics and before validation/persistence. Cancel abandoned transforms and preserve serving and error behavior. |
+| State-dependent import validation | Read the resolved parent's post-state before serial/parallel/staged execution; preserve batch-cache reads and rejecting-hook order. |
+| Canonical rewind preparation and completion | Reconstruct the ancestor before tracking it. Complete disk removal before publishing VALID or starting payload work. Stop the engine on a wait or completion error. |
+| Runtime certificates and compatible dependency fixes | Preserve reviewed trust packaging and compatible fixes; keep unresolved security findings visible. |
 
-| Group | Reason and coverage | Removal condition |
-| --- | --- | --- |
-| Downloaded-header transformation | Optional async `HeaderTransform`, after raw peer-response heuristics and before validation/persistence. Served headers are unchanged. The fetcher owns transform tasks and cancels abandoned transforms. Tests cover default delivery, order/identity, and error bypass. | The controlled historical-header compatibility window ends or upstream provides an equivalent hook. |
-| State-dependent preimport validation | `ConfigureEvm` / `Executor` hooks read the resolved parent's post-state before execution. Engine serial/BAL and staged sync forward the same validation. Rejecting-hook tests verify context, parent state and ordering. | Upstream supplies equivalent state-dependent import validation. |
-| Canonical rewind preparation and disk completion | Prepare/load the canonical ancestor before changing the tracked head. Wait for disk removal before publishing VALID or building a payload. Stop the engine on a removal wait or completion error. The fork records the ordering and failure regressions. | Upstream provides equivalent preparation and completion ordering. |
-| Trie seek boundary, upstream #28264 | Restrict seek skipping to exact-prefix equality so incremental account/storage roots cannot omit intervening leaves. Includes the upstream account/storage regression. | The selected upstream release includes #28264. |
-| Certificate trust update | Preserve the reviewed TLS package fixes and runtime CA package floor. Consumer lockfile versions are checked separately because the dependency's lockfile does not control this workspace. | The selected upstream release has equivalent trust packages and image guard. |
+The old trie seek boundary patch is already included upstream in 2.11. RocksDB
+synchronous writes remain checked in the actual selected provider source by
+`scripts/audit-rocksdb-durability.sh`. Static source inspection is separate from
+crash/restart qualification.
 
-RocksDB synchronous writes, the old P2P/RPC fixes, and the EIP-3607 empty-code
-sender fix are already part of v2.8.1. They are not retained backports. The
-workspace still checks synchronous writes in the actual selected provider source
-with `scripts/audit-rocksdb-durability.sh`; crash/restart qualification remains
-separate from that static check.
+## Native DogeOS execution
 
-Upstream v2.8.1's `discv5` dependency is allowed only at
-`7663c00ee0837ea98547caaedede95d9d6736f4d`. The existing DA codec remains pinned
-at `54929786434f00efd00431517a332f1ec8ca58d4`. No other git source is admitted.
+The node uses guarded `dogeos-evm2`, native Reth `EvmEnv`, `BlockExecutorFactory`,
+`CacheDB`, and `BundleState`. It removes runtime REVM/alloy-evm dependencies. A1's
+REVM implementation is used only by an external differential oracle. evm2 and
+reth-core source identities and root patches match upstream exactly; see
+`DEPENDENCY_AUDIT.md` for the full immutable selections.
 
-## CI follow-up beyond the retained groups
+DogeOS retains Shanghai plus its established Scroll extensions, NativeDOGE,
+L1 fees/messages, system calls, EIP-7702 behavior and nonce boundary. No additional
+hardfork, BAL or slot-number protocol is activated. State hooks stream accepted
+transaction/system/transition changes through the native executor. Payload
+finalization releases hooks before awaiting state-root completion.
 
-The selected revision also carries compatible dependency security updates,
-behavior-preserving source and documentation lint corrections, and Cyclops
-workflow gating. These are additional changes beyond the five retained patch
-groups. Lint enforcement stays enabled. A skipped external audit job supplies no
-passing security evidence.
+Execution witnesses explicitly select **Legacy** mode. Native read caches alone
+are insufficient: accepted bundle writes must be applied before witness
+collection so newly written code is retained. Message-queue account/slot reads
+remain part of the node witness. The node-local RPC filter omits the implicit
+empty-bytecode entry seeded by native `CacheDB`; it retains every nonempty code
+entry, duplicates, deployments and all other witness data. Legacy mode remains
+selected; no external Reth source or golden fixture was changed.
 
-This consumer retains the package versions and lockfile edges listed in
-`DEPENDENCY_AUDIT.md`. The unchanged DA codec requires exact zstd 0.13.3.
-Reth keeps its manifest range at `0.13`, with zstd 0.13.4 in its own lockfile.
-The node's zstd 0.13.3 remains affected by
-`RUSTSEC-2026-0391` despite updated zstd-safe/sys.
-
-PR #25 records accepted risks in the fork's advisory policy. The node retains
-its own policy and package versions. See `DEPENDENCY_AUDIT.md` for the
-unresolved consumer findings.
-
-## DogeOS execution adapter
-
-`revm-scroll` is pinned at
-`77a60901f189bce47d9dcc69df7d471293acdabf` in `DogeOS69/dogeos-revm`. It adapts
-the existing execution behavior to REVM **43.0.3** / alloy-evm **0.39.0**, retaining
-the Shanghai base with the established Scroll extensions, NativeDOGE precompile,
-L1 fees, system transactions, EIP-7702 behavior, and the REVM 36 nonce boundary.
-This is DogeOS-owned protocol behavior, outside the upstream-generic Reth queue.
-
-No new protocol or `evm2` dependency is enabled. Alloy's newly representable BAL
-hash and slot-number header fields remain rejected. The state hook now lives on
-REVM `State`: transactions, system calls and protocol transitions each notify via
-their database commit. Payload construction installs the hook before pre-execution
-transitions and clears it before awaiting the state root.
-
-## Reproduction
+## Qualification
 
 ```sh
-cargo +1.99.1 fetch --locked
-rustup run 1.99.1 scripts/verify-workspace.sh
+CARGO_TARGET_DIR=target-node CARGO_PROFILE_DEV_DEBUG=0 CARGO_BUILD_JOBS=3 \
+  rustup run 1.100.0 scripts/verify-workspace.sh
 ```
 
-Exact source provenance, the dependency family, absence of `evm2`, frozen fixture
-hashes, execution regressions, Clippy and explicit feature selection are separate
-required gates. See `DEPENDENCY_AUDIT.md` for declared and resolved Rust floors.
+The source guard rejects local integration paths and all unreviewed git sources.
+Frozen fixture hashes, Engine/RPC/fee/hash parity, all retained tests, canonical
+rewind behavior and runtime differential replay remain independent gates. See
+`DEPENDENCY_AUDIT.md` for the fork's accepted advisory risks and the unresolved
+findings in the consumer graph.
+
+Historical qualification on the old graph (pins in `DEPENDENCY_AUDIT.md`) at node
+`5292db93026833c96a4506e4568ef155c99c9cf7` passed
+**305 tests, 0 failed, 0 ignored**, with the full workspace verification script.
+Main's generator exited 0 and all seven complete payload JSON values plus all
+seven normalized witnesses matched A1
+`d2682fcc699cdbe891d12ab81773358ef731775b`. Normalization only sorts state/code/key
+arrays, preserving duplicates and header order. See
+[the exact-commit record](PROVENANCE.md#phase-b-exact-commit-qualification) for
+commands, wrong-fee/pending/simulation/proof/noncanonical-parent coverage and
+local evidence paths. No local runtime artifact replaces a frozen fixture.
+
+The historical adapter qualification retained A2's **269 exact / 9 known /
+0 unexpected** result across 278 fixtures and its unchanged **12-field
+allowance**. The node EVM suite passed 76
+native tests. These are bounded qualification results; broader historical replay,
+trace, crash/recovery and performance work remain open.
+
+Historical node `319794a25` workspace CI succeeded in
+[run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630).
+Hosted CI for the refreshed graph remains pending. The historical tests and
+runtime evidence above predate the merged Reth pin. See `DEPENDENCY_AUDIT.md`
+for the tested graph and historical Reth CI.

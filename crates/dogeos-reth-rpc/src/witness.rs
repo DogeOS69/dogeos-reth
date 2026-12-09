@@ -7,9 +7,10 @@ use dogeos_hardforks::DogeosHardforks;
 use dogeos_reth_evm::LoadMessageQueueWitnessState;
 use jsonrpsee::{RpcModule, types::ErrorObjectOwned};
 use reth_chainspec::ChainSpecProvider;
+use reth_evm::witness::ExecutionWitnessRecord;
 use reth_evm::{ConfigureEvm, execute::Executor};
+use reth_execution_types::BundleSource;
 use reth_primitives_traits::RecoveredBlock;
-use reth_revm::witness::ExecutionWitnessRecord;
 use reth_rpc::DebugApi;
 use reth_rpc_eth_api::{RpcNodeCore, helpers::TraceExt};
 use reth_rpc_eth_types::EthApiError;
@@ -107,15 +108,23 @@ where
                 executor
                     .execute_one(&block)
                     .map_err(|error| EthApiError::Internal(error.into()))?;
-                let mut state = executor.into_state();
+                let output = executor.into_state();
+                // Legacy witnesses include accepted writes as well as database reads.
+                db.commit_source(&BundleSource(&output));
+                let mut state = db;
                 state
                     .load_message_queue_witness_state(include_next_message_index)
                     .map_err(EthApiError::from)?;
 
-                let lowest_block_number = state.block_hashes.lowest().map(|(number, _)| number);
+                let lowest_block_number = state
+                    .cache
+                    .block_hashes
+                    .keys()
+                    .map(|number| number.saturating_to::<u64>())
+                    .min();
                 let witness = ExecutionWitnessRecord::new(&state)
                     .into_execution_witness_without_headers::<reth_storage_api::StateProviderBox>(
-                        &state.database.database,
+                        &state.db.inner().0.0,
                         reth_trie_common::ExecutionWitnessMode::Legacy,
                     )
                     .map_err(EthApiError::from)?;
@@ -136,6 +145,44 @@ where
                 encoded.into()
             })
             .collect();
+        remove_empty_legacy_codes(&mut witness);
         Ok(witness)
+    }
+}
+
+fn remove_empty_legacy_codes(witness: &mut ExecutionWitness) {
+    // CacheDB seeds empty code under a nonzero hash; A1 Legacy RPC omitted that entry.
+    witness.codes.retain(|code| !code.is_empty());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use alloy_primitives::Bytes;
+
+    #[test]
+    fn legacy_codes_omit_empty_entries_without_changing_other_witness_data() {
+        let stop = Bytes::from_static(&[0x00]);
+        let deployed = Bytes::from_static(&[0x60, 0x01, 0x60, 0x00, 0x55]);
+        let mut witness = ExecutionWitness {
+            state: vec![Bytes::from_static(&[0x80]), Bytes::new()],
+            codes: vec![
+                Bytes::new(),
+                stop.clone(),
+                deployed.clone(),
+                Bytes::new(),
+                stop.clone(),
+                deployed.clone(),
+                Bytes::new(),
+            ],
+            keys: vec![Bytes::from_static(&[0x01; 20]), Bytes::new()],
+            headers: vec![Bytes::from_static(&[0xc0]), Bytes::new()],
+        };
+        let mut expected = witness.clone();
+        expected.codes = vec![stop.clone(), deployed.clone(), stop, deployed];
+
+        remove_empty_legacy_codes(&mut witness);
+
+        assert_eq!(witness, expected);
     }
 }

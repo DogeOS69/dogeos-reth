@@ -2,16 +2,17 @@
 use super::*;
 use alloy_consensus::BlockHeader;
 use dogeos_reth_evm::{MAX_L2_BASE_FEE, ScrollBaseFeeProvider};
+use evm2::evm::AccountInfo;
 use futures::channel::mpsc;
 use reth_chain_state::{ExecutedBlock, NewCanonicalChain};
+use reth_evm::database::StateProviderDatabase;
 use reth_primitives_traits::SealedBlock;
-use reth_revm::database::StateProviderDatabase;
 use reth_storage_api::HeaderProvider;
 use reth_tasks::Runtime;
 use reth_transaction_pool::{
     BlockInfo, CanonicalStateUpdate, Pool, PoolTransaction, PoolUpdateKind, TransactionPoolExt,
 };
-use revm::{database::BundleState, state::AccountInfo};
+use reth_trie_common::bundle_state::BundleState;
 
 const SLOT: U256 = U256::from_limbs([101, 0, 0, 0]);
 const GAS_LIMIT: u64 = 20_000_000;
@@ -495,7 +496,7 @@ async fn unavailable_head_keeps_previous_fee_then_recovers() {
 
 #[tokio::test]
 async fn reorg_reinserts_mined_transaction_with_the_new_head_fee() {
-    use revm::database::{AccountStatus, BundleAccount};
+    use reth_trie_common::bundle_state::{AccountStatus, BundleAccount};
 
     let (provider, pool, validator) = fixture();
     let genesis = provider.chain_spec().genesis_hash();

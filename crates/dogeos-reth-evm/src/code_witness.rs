@@ -10,15 +10,10 @@
 //! result** after checking [`CodeWitnessHandle::exceeded`]. It must never commit that synthetic halt.
 
 use alloy_primitives::{Address, B256};
-use revm::{
+use dogeos_evm2::DogeOSTypes;
+use evm2::{
     Inspector,
-    bytecode::opcode,
-    context_interface::{ContextTr, JournalTr, Transaction},
-    inspector::JournalExt,
-    interpreter::{
-        CallInputs, CallOutcome, CreateInputs, CreateOutcome, InstructionResult, Interpreter,
-        interpreter_types::{Jumps, LoopControl},
-    },
+    interpreter::{InstrStop, Interpreter, Message, MessageKind, MessageResult, op},
 };
 use std::{
     collections::HashMap,
@@ -164,87 +159,81 @@ impl CodeWitnessHandle {
     }
 }
 
-/// Observes already-loaded journal code without extra database reads or opcode-level state scans.
+/// Observes already-loaded transaction code without additional database reads.
+/// Successful opcodes do not scan the transaction account set.
 #[derive(Debug, Clone)]
 pub struct CodeWitnessInspector {
     handle: CodeWitnessHandle,
-    pending_access: Option<(Address, bool)>,
+    pending_access: Option<Address>,
 }
 
 impl CodeWitnessInspector {
-    fn initial_codes<CTX: ContextTr<Journal: JournalExt>>(&self, context: &CTX) {
+    fn initial_codes(&self, host: &mut evm2::Evm<'_, DogeOSTypes>) {
         let mut meter = self.handle.lock();
         if meter.initialized {
             return;
         }
         meter.initialized = true;
-        // A valid authorization can replace only empty code or a 23-byte delegation marker.
-        // The old marker is no longer visible below; reserve its maximum size without DB reads.
-        meter.reserve((context.tx().authorization_list_len() as u64).saturating_mul(23));
-        // Once per transaction, cover codes loaded by sender/auth validation before frame entry.
-        // The journal is transaction-local; the State database cache is deliberately not scanned.
-        for account in context.journal().evm_state().values() {
-            if let Some(code) = &account.info.code {
-                meter.record(account.info.code_hash, code.original_byte_slice().len());
+        // Validation may overwrite delegation markers before the first frame hook.
+        meter.reserve((host.tx_env().ext.authorization_list_len as u64).saturating_mul(23));
+        // Inspect only this transaction's loaded accounts once. Accepted cache entries do not count.
+        let addresses = host
+            .state()
+            .loaded_accounts()
+            .map(|(address, _)| *address)
+            .collect::<Vec<_>>();
+        for address in addresses {
+            // Every address came from the overlay, so this never loads an additional account.
+            if let Ok(Some(account)) = host.state_mut().account_info_untracked(&address)
+                && let Some(code) = account
+                    .code
+                    .as_ref()
+                    .or_else(|| host.overlay_db().cache.contracts.get(&account.code_hash))
+            {
+                meter.record(account.code_hash, code.original_byte_slice().len());
             }
         }
     }
 
-    fn account_code<CTX: ContextTr<Journal: JournalExt>>(
-        &self,
-        context: &CTX,
-        address: Address,
-        delegated: bool,
-    ) {
-        let state = context.journal().evm_state();
-        let Some(account) = state.get(&address) else {
+    fn account_code(&self, host: &mut evm2::Evm<'_, DogeOSTypes>, address: Address) {
+        // The opcode/message producer already loaded the account and its runtime. Native account
+        // information keeps code separate, so consult the loaded code cache without a DB read.
+        let Ok(Some(account)) = host.state_mut().account_info_untracked(&address) else {
             return;
         };
-        let Some(code) = &account.info.code else {
+        let Some(code) = account
+            .code
+            .as_ref()
+            .or_else(|| host.overlay_db().cache.contracts.get(&account.code_hash))
+        else {
             return;
         };
         let mut meter = self.handle.lock();
-        meter.record(account.info.code_hash, code.original_byte_slice().len());
-        if delegated
-            && let Some(account) = code
-                .eip7702_address()
-                .and_then(|address| state.get(&address))
-            && let Some(code) = &account.info.code
-        {
-            meter.record(account.info.code_hash, code.original_byte_slice().len());
-        }
+        meter.record(account.code_hash, code.original_byte_slice().len());
     }
-
-    fn stop_if_exceeded(&self, interp: &mut Interpreter) {
+    fn stop_if_exceeded(&self, interp: &mut Interpreter<'_, '_, DogeOSTypes>) {
         if self.handle.exceeded().is_some() {
-            Self::stop(interp);
+            interp.set_stop(InstrStop::OutOfGas);
         }
-    }
-
-    fn stop(interp: &mut Interpreter) {
-        // An opcode may already have queued a CALL/RETURN, or initialize_interp may have halted.
-        // Replace that action rather than trying to enqueue a second interpreter action.
-        interp.bytecode.action = None;
-        interp.bytecode.reset_action();
-        interp.halt(InstructionResult::OutOfGas);
     }
 }
 
-impl<CTX: ContextTr<Journal: JournalExt>> Inspector<CTX> for CodeWitnessInspector {
-    fn initialize_interp(&mut self, interp: &mut Interpreter, context: &mut CTX) {
-        self.initial_codes(context);
-        if let Some(address) = interp.input.bytecode_address {
-            self.account_code(context, address, true);
-            // known_bytecode may refer to delegated execution rather than the target account.
-            let hash = interp.bytecode.get_or_calculate_hash();
-            self.handle
-                .lock()
-                .record(hash, interp.bytecode.original_byte_slice().len());
+impl Inspector<DogeOSTypes> for CodeWitnessInspector {
+    fn initialize_interp(&mut self, interp: &mut Interpreter<'_, '_, DogeOSTypes>) {
+        self.initial_codes(interp.host());
+        // CREATE initcode comes from calldata, while CALL bytecode is a witness dependency.
+        if !matches!(
+            interp.message().kind,
+            MessageKind::Create | MessageKind::Create2
+        ) {
+            self.handle.lock().record(
+                interp.original_bytecode_hash(),
+                interp.original_bytecode_slice().len(),
+            );
         }
         self.stop_if_exceeded(interp);
     }
-
-    fn step(&mut self, interp: &mut Interpreter, _context: &mut CTX) {
+    fn step(&mut self, interp: &mut Interpreter<'_, '_, DogeOSTypes>) {
         let mut meter = self.handle.lock();
         if meter.steps >= meter.max_steps {
             meter
@@ -252,58 +241,77 @@ impl<CTX: ContextTr<Journal: JournalExt>> Inspector<CTX> for CodeWitnessInspecto
                 .get_or_insert(CodeWitnessLimit::ExecutionSteps);
         }
         if meter.exceeded.is_some() {
-            Self::stop(interp);
+            interp.set_stop(InstrStop::OutOfGas);
             return;
         }
         meter.steps = meter.steps.saturating_add(1);
-        self.pending_access = match interp.bytecode.opcode() {
-            opcode::EXTCODESIZE | opcode::EXTCODECOPY => interp
-                .stack
+        self.pending_access = match interp.opcode() {
+            op::EXTCODESIZE | op::EXTCODECOPY => interp
+                .stack()
                 .peek(0)
-                .ok()
-                .map(|v| (Address::from_word(B256::from(v)), false)),
-            opcode::CALL | opcode::CALLCODE | opcode::DELEGATECALL | opcode::STATICCALL => interp
-                .stack
-                .peek(1)
-                .ok()
-                .map(|v| (Address::from_word(B256::from(v)), true)),
+                .map(|v| Address::from_word(B256::from(v))),
             _ => None,
         };
     }
-
-    fn step_end(&mut self, interp: &mut Interpreter, context: &mut CTX) {
-        if let Some((address, delegated)) = self.pending_access.take() {
-            self.account_code(context, address, delegated);
+    fn step_end(&mut self, interp: &mut Interpreter<'_, '_, DogeOSTypes>) {
+        if let Some(address) = self.pending_access.take() {
+            // Failed opcodes can stop before loading the account. Only the uncommon failure
+            // path scans loaded addresses; successful EXTCODE instructions already loaded it.
+            if interp.result().is_ok()
+                || interp
+                    .host()
+                    .state()
+                    .loaded_accounts()
+                    .any(|(loaded, _)| *loaded == address)
+            {
+                self.account_code(interp.host(), address);
+            }
         }
         self.stop_if_exceeded(interp);
     }
-
-    fn call(&mut self, context: &mut CTX, inputs: &mut CallInputs) -> Option<CallOutcome> {
-        self.initial_codes(context);
-        self.account_code(context, inputs.bytecode_address, true);
+    fn call(
+        &mut self,
+        interp: &mut Interpreter<'_, '_, DogeOSTypes>,
+        message: &mut Message<DogeOSTypes>,
+    ) -> Option<MessageResult<DogeOSTypes>> {
+        self.initial_codes(interp.host());
+        self.handle.lock().record(
+            message.code.hash_slow(),
+            message.code.original_byte_slice().len(),
+        );
+        // A different code address proves that the producer resolved a delegation marker.
+        if message.call_target != message.code_address {
+            self.account_code(interp.host(), message.call_target);
+        }
         None
     }
-
-    fn call_end(&mut self, context: &mut CTX, inputs: &CallInputs, _outcome: &mut CallOutcome) {
-        // Includes step-less calls and frame-creation failures after loading a code.
-        self.account_code(context, inputs.bytecode_address, true);
+    fn call_end(
+        &mut self,
+        _: &mut Interpreter<'_, '_, DogeOSTypes>,
+        message: &Message<DogeOSTypes>,
+        _: &mut MessageResult<DogeOSTypes>,
+    ) {
+        self.handle.lock().record(
+            message.code.hash_slow(),
+            message.code.original_byte_slice().len(),
+        );
     }
-
-    fn create(&mut self, context: &mut CTX, _inputs: &mut CreateInputs) -> Option<CreateOutcome> {
-        self.initial_codes(context);
+    fn create(
+        &mut self,
+        interp: &mut Interpreter<'_, '_, DogeOSTypes>,
+        _: &mut Message<DogeOSTypes>,
+    ) -> Option<MessageResult<DogeOSTypes>> {
+        self.initial_codes(interp.host());
         None
     }
-
     fn create_end(
         &mut self,
-        context: &mut CTX,
-        _inputs: &CreateInputs,
-        outcome: &mut CreateOutcome,
+        interp: &mut Interpreter<'_, '_, DogeOSTypes>,
+        message: &Message<DogeOSTypes>,
+        result: &mut MessageResult<DogeOSTypes>,
     ) {
-        if outcome.result.result.is_ok()
-            && let Some(address) = outcome.address
-        {
-            self.account_code(context, address, false);
+        if result.stop.is_success() {
+            self.account_code(interp.host(), message.destination);
         }
     }
 }
@@ -311,15 +319,18 @@ impl<CTX: ContextTr<Journal: JournalExt>> Inspector<CTX> for CodeWitnessInspecto
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{ScrollDefaultPrecompilesFactory, ScrollEvmFactory, ScrollTransactionIntoTxEnv};
-    use alloy_evm::{Evm, EvmEnv, EvmFactory};
-    use alloy_primitives::{Bytes, TxKind, U256};
-    use revm::{
-        context::{BlockEnv, CfgEnv, TxEnv, result::ExecutionResult},
-        database::InMemoryDB,
-        state::{AccountInfo, Bytecode},
+    use crate::{
+        ScrollEvmFactory,
+        test_utils::{env, transaction},
     };
-    use revm_scroll::ScrollSpecId;
+    use alloy_consensus::{TxEip7702, TxLegacy, transaction::Recovered};
+    use alloy_eips::eip7702::{Authorization, SignedAuthorization};
+    use alloy_primitives::{Bytes, TxKind, U256};
+    use dogeos_evm2::{DogeOSSpecId, DogeOSTransaction, L1FeeInputs, SystemTx};
+    use evm2::{
+        AccountInfo, TxResult, bytecode::Bytecode, ethereum::LazyTxEip7702, evm::InMemoryDB,
+    };
+    use reth_evm::Evm;
 
     fn address(last: u8) -> Address {
         Address::with_last_byte(last)
@@ -328,47 +339,44 @@ mod tests {
     fn insert(db: &mut InMemoryDB, address: Address, bytes: Vec<u8>) {
         let code = Bytecode::new_raw(bytes.into());
         db.insert_account_info(
-            address,
-            AccountInfo::new(U256::ZERO, 1, code.hash_slow(), code),
+            &address,
+            AccountInfo::new(U256::ZERO, 1, code.hash_slow(), Some(code)),
         );
     }
 
     fn extcode(address: Address, opcode: u8) -> Vec<u8> {
         let mut bytes = Vec::new();
-        if opcode == opcode::EXTCODECOPY {
+        if opcode == op::EXTCODECOPY {
             // Zero length must still charge the entire loaded code.
-            bytes.extend([opcode::PUSH0, opcode::PUSH0, opcode::PUSH0]);
+            bytes.extend([op::PUSH0, op::PUSH0, op::PUSH0]);
         }
-        bytes.push(opcode::PUSH20);
+        bytes.push(op::PUSH20);
         bytes.extend_from_slice(address.as_slice());
         bytes.push(opcode);
-        if opcode != opcode::EXTCODECOPY {
-            bytes.push(opcode::POP);
+        if opcode != op::EXTCODECOPY {
+            bytes.push(op::POP);
         }
         bytes
     }
 
-    fn run(db: &mut InMemoryDB, handle: &CodeWitnessHandle, target: Address) -> ExecutionResult {
+    fn run(
+        db: &mut InMemoryDB,
+        handle: &CodeWitnessHandle,
+        target: Address,
+    ) -> TxResult<DogeOSTypes> {
         handle.begin_transaction();
-        let mut evm = ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default()
-            .create_evm_with_inspector(
-                db,
-                EvmEnv::new(
-                    CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-                    BlockEnv::default(),
-                ),
-                handle.inspector(),
-            );
-        evm.transact_raw(ScrollTransactionIntoTxEnv::new(
-            TxEnv::builder()
-                .caller(address(0xf0))
-                .kind(TxKind::Call(target))
-                .gas_limit(1_000_000)
-                .build()
-                .unwrap(),
-            Some(Bytes::new()),
-            Some(U256::ONE),
-            Some(0),
+        let mut evm = ScrollEvmFactory.create_evm_with_inspector(
+            db,
+            env(DogeOSSpecId::TSUKI),
+            handle.inspector(),
+        );
+        evm.transact(&transaction(
+            TxLegacy {
+                to: TxKind::Call(target),
+                gas_limit: 1_000_000,
+                ..Default::default()
+            },
+            address(0xf0),
         ))
         .unwrap()
         .result
@@ -376,25 +384,18 @@ mod tests {
 
     #[test]
     fn code_witness_extcode_size_copy_hash_and_revert() {
-        for op in [
-            opcode::EXTCODESIZE,
-            opcode::EXTCODECOPY,
-            opcode::EXTCODEHASH,
-        ] {
+        for op in [op::EXTCODESIZE, op::EXTCODECOPY, op::EXTCODEHASH] {
             let mut db = InMemoryDB::default();
             let target = address(0x80);
             let entry = address(0x81);
-            insert(&mut db, target, vec![opcode::STOP; 1000]);
+            insert(&mut db, target, vec![op::STOP; 1000]);
             let mut code = extcode(target, op);
             code.extend(extcode(target, op));
-            code.extend([opcode::PUSH0, opcode::PUSH0, opcode::REVERT]);
-            let expected = code.len() as u64 + if op == opcode::EXTCODEHASH { 0 } else { 1000 };
+            code.extend([op::PUSH0, op::PUSH0, op::REVERT]);
+            let expected = code.len() as u64 + if op == op::EXTCODEHASH { 0 } else { 1000 };
             insert(&mut db, entry, code);
             let handle = CodeWitnessHandle::new(10_000, u64::MAX);
-            assert!(matches!(
-                run(&mut db, &handle, entry),
-                ExecutionResult::Revert { .. }
-            ));
+            assert_eq!(run(&mut db, &handle, entry).stop, InstrStop::Revert);
             assert_eq!(handle.transaction_code_bytes(), expected);
             assert_eq!(handle.exceeded(), None);
             assert!(handle.accept_transaction());
@@ -407,13 +408,13 @@ mod tests {
         let mut db = InMemoryDB::default();
         let target = address(0x80);
         let entry = address(0x81);
-        insert(&mut db, target, vec![opcode::STOP; 1000]);
-        let code = extcode(target, opcode::EXTCODESIZE);
+        insert(&mut db, target, vec![op::STOP; 1000]);
+        let code = extcode(target, op::EXTCODESIZE);
         let size = code.len() as u64 + 1000;
         insert(&mut db, entry, code);
         let handle = CodeWitnessHandle::new(size - 1, u64::MAX);
         for _ in 0..2 {
-            run(&mut db, &handle, entry);
+            drop(run(&mut db, &handle, entry));
             assert_eq!(handle.exceeded(), Some(CodeWitnessLimit::CodeBytes));
             assert_eq!(handle.transaction_code_bytes(), size);
             assert!(!handle.accept_transaction());
@@ -422,7 +423,7 @@ mod tests {
         }
         let handle = CodeWitnessHandle::new(size, u64::MAX);
         for _ in 0..2 {
-            run(&mut db, &handle, entry);
+            drop(run(&mut db, &handle, entry));
             assert_eq!(handle.exceeded(), None);
             assert_eq!(handle.transaction_code_bytes(), size);
             assert!(handle.accept_transaction());
@@ -433,12 +434,12 @@ mod tests {
     #[test]
     fn code_witness_split_transactions_and_step_exhaustion() {
         let mut db = InMemoryDB::default();
-        insert(&mut db, address(0x80), vec![opcode::STOP; 100]);
-        insert(&mut db, address(0x81), vec![opcode::STOP; 101]);
+        insert(&mut db, address(0x80), vec![op::STOP; 100]);
+        insert(&mut db, address(0x81), vec![op::STOP; 101]);
         let handle = CodeWitnessHandle::new(150, u64::MAX);
-        run(&mut db, &handle, address(0x80));
+        drop(run(&mut db, &handle, address(0x80)));
         assert!(handle.accept_transaction());
-        run(&mut db, &handle, address(0x81));
+        drop(run(&mut db, &handle, address(0x81)));
         assert_eq!(handle.exceeded(), Some(CodeWitnessLimit::CodeBytes));
         assert_eq!(handle.transaction_code_bytes(), 101);
         assert_eq!(handle.candidate_code_bytes(), 201);
@@ -449,10 +450,10 @@ mod tests {
         insert(
             &mut db,
             address(0x82),
-            vec![opcode::JUMPDEST, opcode::PUSH0, opcode::JUMP],
+            vec![op::JUMPDEST, op::PUSH0, op::JUMP],
         );
         let handle = CodeWitnessHandle::new(1000, 7);
-        run(&mut db, &handle, address(0x82));
+        drop(run(&mut db, &handle, address(0x82)));
         assert_eq!(handle.exceeded(), Some(CodeWitnessLimit::ExecutionSteps));
         assert_eq!(handle.steps(), 7);
         assert_eq!(handle.transaction_code_bytes(), 3);
@@ -462,63 +463,64 @@ mod tests {
     fn code_witness_delegated_call_counts_marker_and_target() {
         let mut db = InMemoryDB::default();
         let delegation = Bytecode::new_eip7702(address(0x80));
-        insert(&mut db, address(0x80), vec![opcode::STOP; 100]);
+        insert(&mut db, address(0x80), vec![op::STOP; 100]);
         db.insert_account_info(
-            address(0x81),
-            AccountInfo::new(U256::ZERO, 1, delegation.hash_slow(), delegation),
+            &address(0x81),
+            AccountInfo::new(U256::ZERO, 1, delegation.hash_slow(), Some(delegation)),
         );
         let handle = CodeWitnessHandle::new(1000, u64::MAX);
-        run(&mut db, &handle, address(0x81));
+        drop(run(&mut db, &handle, address(0x81)));
         assert_eq!(handle.exceeded(), None);
         assert_eq!(handle.transaction_code_bytes(), 123);
     }
 
     #[test]
     fn code_witness_replaced_authorization_markers_have_transactional_reserve() {
-        use revm::context::{
-            either::Either,
-            transaction::{Authorization, RecoveredAuthority, RecoveredAuthorization},
-        };
-
         let mut db = InMemoryDB::default();
         let old_marker = Bytecode::new_eip7702(address(0x83));
         db.insert_account_info(
-            address(0x81),
-            AccountInfo::new(U256::ZERO, 1, old_marker.hash_slow(), old_marker),
+            &address(0x81),
+            AccountInfo::new(U256::ZERO, 1, old_marker.hash_slow(), Some(old_marker)),
         );
-        insert(&mut db, address(0x80), vec![opcode::STOP; 100]);
-        let tx = TxEnv::builder()
-            .caller(address(0xf0))
-            .kind(TxKind::Call(address(0x81)))
-            .gas_limit(1_000_000)
-            .authorization_list(vec![Either::Right(RecoveredAuthorization::new_unchecked(
-                Authorization {
-                    chain_id: U256::ZERO,
-                    address: address(0x80),
-                    nonce: 1,
-                },
-                RecoveredAuthority::Valid(address(0x81)),
-            ))])
-            .build()
-            .unwrap();
+        insert(&mut db, address(0x80), vec![op::STOP; 100]);
+        let auth = SignedAuthorization::new_unchecked(
+            Authorization {
+                chain_id: U256::ZERO,
+                address: address(0x80),
+                nonce: 1,
+            },
+            0,
+            U256::ONE,
+            U256::ONE,
+        );
+        let tx = DogeOSTransaction::from_recovered(
+            Recovered::new_unchecked(
+                LazyTxEip7702::from_cached_recovered_authorizations(
+                    TxEip7702 {
+                        chain_id: 1,
+                        to: address(0x81),
+                        gas_limit: 1_000_000,
+                        authorization_list: vec![auth],
+                        ..Default::default()
+                    },
+                    vec![Some(address(0x81))],
+                ),
+                address(0xf0),
+            ),
+            L1FeeInputs {
+                rlp_bytes: Some(Bytes::new()),
+                compression_ratio: Some(crate::TX_L1_FEE_PRECISION_U256),
+                compressed_size: Some(0),
+            },
+        );
         let mut simulate = |handle: &CodeWitnessHandle| {
             handle.begin_transaction();
-            let mut evm = ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default()
-                .create_evm_with_inspector(
-                    &mut db,
-                    EvmEnv::new(
-                        CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-                        BlockEnv::default(),
-                    ),
-                    handle.inspector(),
-                );
-            evm.transact_raw(ScrollTransactionIntoTxEnv::new(
-                tx.clone(),
-                Some(Bytes::new()),
-                Some(U256::ONE),
-                Some(0),
-            ))
-            .unwrap()
+            let mut evm = ScrollEvmFactory.create_evm_with_inspector(
+                &mut db,
+                env(DogeOSSpecId::TSUKI),
+                handle.inspector(),
+            );
+            evm.transact(&tx).unwrap()
         };
 
         // 100 runtime + 23 new marker + 23 old-marker allowance, even though the old code is
@@ -527,8 +529,10 @@ mod tests {
         let output = simulate(&handle);
         assert!(output.result.is_success());
         assert_eq!(
-            output.state[&address(0x81)]
-                .info
+            output
+                .pending_state
+                .account_info(&address(0x81))
+                .unwrap()
                 .code
                 .as_ref()
                 .unwrap()
@@ -556,23 +560,15 @@ mod tests {
     #[test]
     fn code_witness_nested_revert_and_early_call_abort() {
         let mut db = InMemoryDB::default();
-        let mut child = extcode(address(0x80), opcode::EXTCODECOPY);
-        child.extend([opcode::PUSH0, opcode::PUSH0, opcode::REVERT]);
+        let mut child = extcode(address(0x80), op::EXTCODECOPY);
+        child.extend([op::PUSH0, op::PUSH0, op::REVERT]);
         let child_len = child.len() as u64;
-        insert(&mut db, address(0x80), vec![opcode::STOP; 1000]);
+        insert(&mut db, address(0x80), vec![op::STOP; 1000]);
         insert(&mut db, address(0x81), child);
-        let mut parent = vec![opcode::PUSH0; 5];
-        parent.push(opcode::PUSH20);
+        let mut parent = vec![op::PUSH0; 5];
+        parent.push(op::PUSH20);
         parent.extend_from_slice(address(0x81).as_slice());
-        parent.extend([
-            opcode::PUSH3,
-            0x01,
-            0x00,
-            0x00,
-            opcode::CALL,
-            opcode::POP,
-            opcode::STOP,
-        ]);
+        parent.extend([op::PUSH3, 0x01, 0x00, 0x00, op::CALL, op::POP, op::STOP]);
         let parent_len = parent.len() as u64;
         insert(&mut db, address(0x82), parent);
 
@@ -586,9 +582,49 @@ mod tests {
         // The CALL opcode has queued a frame when its code loads exceed the limit. Replacing
         // that action must safely halt before executing the child rather than panic or bypass it.
         let handle = CodeWitnessHandle::new(parent_len, u64::MAX);
-        run(&mut db, &handle, address(0x82));
+        drop(run(&mut db, &handle, address(0x82)));
         assert_eq!(handle.exceeded(), Some(CodeWitnessLimit::CodeBytes));
         assert_eq!(handle.transaction_code_bytes(), parent_len + child_len);
+    }
+
+    #[test]
+    fn code_witness_does_not_add_reads_for_failed_internal_calls() {
+        let target = address(0x80);
+        let entry = address(0x81);
+        let mut db = InMemoryDB::default();
+        insert(&mut db, target, vec![op::STOP; 1000]);
+        // CALL with value one from a zero-balance contract fails before entering the child.
+        let mut code = vec![op::PUSH0; 4];
+        code.extend([op::PUSH1, 1, op::PUSH20]);
+        code.extend_from_slice(target.as_slice());
+        code.extend([op::PUSH2, 0xff, 0xff, op::CALL, op::POP, op::STOP]);
+        insert(&mut db, entry, code);
+        let tx = transaction(
+            TxLegacy {
+                to: TxKind::Call(entry),
+                gas_limit: 1_000_000,
+                ..Default::default()
+            },
+            address(0xf0),
+        );
+        let mut plain = ScrollEvmFactory.create_evm(db.clone(), env(DogeOSSpecId::TSUKI));
+        assert!(plain.transact_result(&tx).unwrap().is_success());
+        let expected = plain.take_state_cache();
+        let expected_bytes = expected
+            .contracts
+            .values()
+            .map(|code| code.original_byte_slice().len() as u64)
+            .sum::<u64>();
+        let handle = CodeWitnessHandle::new(10_000, u64::MAX);
+        handle.begin_transaction();
+        let mut traced = ScrollEvmFactory.create_evm_with_inspector(
+            db,
+            env(DogeOSSpecId::TSUKI),
+            handle.inspector(),
+        );
+        assert!(traced.transact_result(&tx).unwrap().is_success());
+        assert_eq!(traced.take_state_cache(), expected);
+        assert_eq!(handle.transaction_code_bytes(), expected_bytes);
     }
 
     #[test]
@@ -596,59 +632,35 @@ mod tests {
         let mut db = InMemoryDB::default();
         let handle = CodeWitnessHandle::new(1000, u64::MAX);
         handle.begin_transaction();
-        let mut evm = ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default()
-            .create_evm_with_inspector(
-                &mut db,
-                EvmEnv::new(
-                    CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-                    BlockEnv::default(),
-                ),
-                handle.inspector(),
-            );
-        // Initcode returns 100 zero bytes. Initcode comes from transaction data, while the
-        // returned runtime code is recorded as created code for the block policy.
-        let tx = TxEnv::builder()
-            .caller(address(0xf0))
-            .kind(TxKind::Create)
-            .gas_limit(1_000_000)
-            .data(Bytes::from(vec![
-                opcode::PUSH1,
-                100,
-                opcode::PUSH0,
-                opcode::RETURN,
-            ]))
-            .build()
-            .unwrap();
-        assert!(
-            evm.transact_raw(ScrollTransactionIntoTxEnv::new(
-                tx,
-                Some(Bytes::new()),
-                Some(U256::ONE),
-                Some(0),
-            ))
-            .unwrap()
-            .result
-            .is_success()
+        let mut evm = ScrollEvmFactory.create_evm_with_inspector(
+            &mut db,
+            env(DogeOSSpecId::TSUKI),
+            handle.inspector(),
         );
+        // Initcode is transaction data; only the 100-byte deployed runtime counts as witness code.
+        let tx = transaction(
+            TxLegacy {
+                to: TxKind::Create,
+                gas_limit: 1_000_000,
+                input: Bytes::from(vec![op::PUSH1, 100, op::PUSH0, op::RETURN]),
+                ..Default::default()
+            },
+            address(0xf0),
+        );
+        assert!(evm.transact(&tx).unwrap().result.is_success());
         assert_eq!(handle.transaction_code_bytes(), 100);
         assert!(handle.accept_transaction());
         drop(evm);
 
-        insert(&mut db, address(0x80), vec![opcode::STOP; 101]);
+        insert(&mut db, address(0x80), vec![op::STOP; 101]);
         handle.begin_transaction();
-        let mut evm = ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default()
-            .create_evm_with_inspector(
-                &mut db,
-                EvmEnv::new(
-                    CfgEnv::new_with_spec(ScrollSpecId::TSUKI),
-                    BlockEnv::default(),
-                ),
-                handle.inspector(),
-            );
+        let mut evm = ScrollEvmFactory.create_evm(&mut db, env(DogeOSSpecId::TSUKI));
+        evm.set_inspector(handle.inspector());
         assert!(
-            evm.transact_system_call(address(0xff), address(0x80), Bytes::new())
+            evm.inner_mut()
+                .system_call(SystemTx::new(address(0x80), Bytes::new()).with_caller(address(0xff)))
                 .unwrap()
-                .result
+                .discard()
                 .is_success()
         );
         assert_eq!(handle.transaction_code_bytes(), 101);

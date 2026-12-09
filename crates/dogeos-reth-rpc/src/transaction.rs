@@ -1,22 +1,24 @@
 use alloy_consensus::{
-    SignableTransaction,
+    SignableTransaction, TxType,
     error::ValueError,
     transaction::{Recovered, TxHashRef},
 };
 use alloy_primitives::{Address, Bytes, Signature};
 use alloy_rpc_types_eth::TransactionInfo;
+use dogeos_evm2::{DogeOSEnvelope, DogeOSTransaction, L1FeeInputs};
 use dogeos_protocol_types::{ScrollAdditionalInfo, ScrollTransactionInfo, ScrollTxEnvelope};
-use dogeos_reth_evm::{ScrollEvmConfig, ScrollTransactionIntoTxEnv, TX_L1_FEE_PRECISION_U256};
+use dogeos_reth_evm::{ScrollEvmConfig, TX_L1_FEE_PRECISION_U256};
 use dogeos_reth_primitives::ScrollReceipt;
 use dogeos_rpc_types::{Scroll, ScrollRpcTransaction, ScrollTransactionRequest};
+use evm2::ethereum::TxEnvelope;
 use reth_errors::ProviderError;
 use reth_evm::EvmEnvFor;
 use reth_rpc_convert::{
-    EthTxEnvError, RpcConverter, TryIntoTxEnv, TxInfoMapper,
+    RpcConverter, TryIntoTxEnv, TxInfoMapper,
     transaction::{RpcTxConverter, SimTxConverter, TxEnvConverter},
 };
+use reth_rpc_eth_types::EthApiError;
 use reth_storage_api::ReceiptProvider;
-use revm::context::TxEnv;
 use std::{convert::Infallible, fmt};
 
 /// Adds receipt-derived Scroll transaction metadata during RPC conversion.
@@ -105,29 +107,52 @@ impl SimTxConverter<ScrollTransactionRequest, ScrollTxEnvelope> for ScrollSimTxC
     }
 }
 
-/// Converts RPC call requests into the transaction environment used by Scroll REVM.
+/// Converts RPC call requests into the transaction environment used by the DogeOS interpreter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScrollTxEnvConverter;
 
 impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvConverter {
-    type Error = EthTxEnvError;
+    type Error = EthApiError;
 
     fn convert_tx_env(
         &self,
         request: ScrollTransactionRequest,
         evm_env: &EvmEnvFor<ScrollEvmConfig>,
-    ) -> Result<ScrollTransactionIntoTxEnv<TxEnv>, Self::Error> {
-        let tx_env = request.into_inner().try_into_tx_env(evm_env)?;
+    ) -> Result<Recovered<DogeOSTransaction>, Self::Error> {
+        let request = request.into_inner();
+        if request.transaction_type == Some(TxType::Eip4844 as u8) {
+            return Err(EthApiError::InvalidParams(
+                "blob transactions are not supported".into(),
+            ));
+        }
+        let tx_env: evm2::ethereum::RecoveredTxEnvelope = request.try_into_tx_env(evm_env)?;
+        let signer = tx_env.signer();
+        let envelope = match tx_env.into_inner() {
+            TxEnvelope::Legacy(tx) => DogeOSEnvelope::Legacy(tx),
+            TxEnvelope::Eip2930(tx) => DogeOSEnvelope::Eip2930(tx),
+            TxEnvelope::Eip1559(tx) => DogeOSEnvelope::Eip1559(tx),
+            TxEnvelope::Eip7702(tx) => DogeOSEnvelope::Eip7702(tx),
+            TxEnvelope::Eip4844(_) => {
+                return Err(EthApiError::InvalidParams(
+                    "blob transactions are not supported".into(),
+                ));
+            }
+        };
         // Model Feynman+ RPC requests as zero-L1-fee simulations without
         // synthesizing a signed transaction or changing the caller: empty RLP bytes,
         // the precision ratio, and a zero compressed size satisfy the Feynman
         // (ratio >= precision) and Galileo (compressed_size <= rlp_len) fee-handler
         // invariants and drive the L1 cost to zero.
-        Ok(ScrollTransactionIntoTxEnv::new(
-            tx_env,
-            Some(Bytes::new()),
-            Some(TX_L1_FEE_PRECISION_U256),
-            Some(0),
+        Ok(Recovered::new_unchecked(
+            DogeOSTransaction {
+                envelope,
+                l1_fee: L1FeeInputs {
+                    rlp_bytes: Some(Bytes::new()),
+                    compression_ratio: Some(TX_L1_FEE_PRECISION_U256),
+                    compressed_size: Some(0),
+                },
+            },
+            signer,
         ))
     }
 }
@@ -205,7 +230,6 @@ mod tests {
         use dogeos_chainspec::DOGEOS_MAINNET;
         use reth_chainspec::EthChainSpec;
         use reth_evm::ConfigureEvm;
-        use revm::context::Transaction;
 
         let caller = Address::repeat_byte(0x42);
         let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
@@ -215,10 +239,30 @@ mod tests {
             .convert_tx_env(ScrollTransactionRequest::default().from(caller), &evm_env)
             .unwrap();
 
-        assert_eq!(converted.caller(), caller);
-        assert_eq!(converted.rlp_bytes, Some(Bytes::new()));
-        assert_eq!(converted.compression_ratio, Some(TX_L1_FEE_PRECISION_U256));
-        assert_eq!(converted.compressed_size, Some(0));
+        assert_eq!(converted.signer(), caller);
+        assert_eq!(converted.l1_fee.rlp_bytes, Some(Bytes::new()));
+        assert_eq!(
+            converted.l1_fee.compression_ratio,
+            Some(TX_L1_FEE_PRECISION_U256)
+        );
+        assert_eq!(converted.l1_fee.compressed_size, Some(0));
+    }
+
+    #[test]
+    fn call_converter_rejects_unsupported_blob_transactions() {
+        use dogeos_chainspec::DOGEOS_MAINNET;
+        use reth_chainspec::EthChainSpec;
+        use reth_evm::ConfigureEvm;
+
+        let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
+        let env = config.evm_env(DOGEOS_MAINNET.genesis_header()).unwrap();
+        let request = ScrollTransactionRequest::default()
+            .transaction_type(3)
+            .to(Address::repeat_byte(1));
+        let error = ScrollTxEnvConverter
+            .convert_tx_env(request, &env)
+            .unwrap_err();
+        assert_eq!(error.to_string(), "blob transactions are not supported");
     }
 
     #[test]
@@ -226,12 +270,8 @@ mod tests {
         use alloy_consensus::Header;
         use alloy_rpc_types_eth::TransactionInput;
         use dogeos_chainspec::{DOGEOS_CHIKYU, DOGEOS_MAINNET};
-        use dogeos_reth_evm::ScrollEvmFactory;
-        use reth_evm::{ConfigureEvm, Evm, EvmFactory};
-        use revm::{
-            context::result::ExecutionResult,
-            database::{EmptyDB, State},
-        };
+        use evm2::evm::{CacheDB, EmptyDB};
+        use reth_evm::{ConfigureEvm, Evm};
 
         let caller = Address::repeat_byte(0x42);
         let callee = Address::repeat_byte(0x11);
@@ -280,18 +320,14 @@ mod tests {
                 .convert_tx_env(request, &evm_env)
                 .unwrap();
 
-            let mut state = State::builder()
-                .with_database(EmptyDB::new())
-                .with_bundle_update()
-                .build();
-            let evm_factory: ScrollEvmFactory = ScrollEvmFactory::default();
-            let mut evm = evm_factory.create_evm(&mut state, evm_env);
+            let mut state = CacheDB::new(EmptyDB::default());
+            let mut evm = config.evm_with_env(&mut state, evm_env);
             let result = evm
-                .transact_commit(converted)
+                .transact_commit(&converted)
                 .unwrap_or_else(|error| panic!("{label} execution errored: {error:?}"));
 
             assert!(
-                matches!(result, ExecutionResult::Success { .. }),
+                result.is_success(),
                 "{label} execution did not succeed: {result:?}",
             );
         }

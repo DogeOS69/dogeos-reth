@@ -8,6 +8,9 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+reth-trie-common.workspace = true
+evm2.workspace = true
+dogeos-evm2.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
 alloy-primitives.workspace = true
@@ -27,10 +30,8 @@ reth-execution-types.workspace = true
 reth-payload-builder-primitives.workspace = true
 reth-payload-primitives.workspace = true
 reth-primitives-traits = { workspace = true, features = ["std"] }
-reth-revm.workspace = true
 reth-storage-api = { workspace = true, features = ["std"] }
 reth-transaction-pool.workspace = true
-revm.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
 

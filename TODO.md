@@ -1,6 +1,28 @@
 # DogeOS Reth 2 Migration TODO
 
-Last updated: 2026-10-20 (Chikyu genesis and schedule)
+Phase B (2026-12-07): Reth 2.11 / guarded native evm2 integration is tracked in
+[DEPENDENCY_AUDIT.md](DEPENDENCY_AUDIT.md) and [PROVENANCE.md](PROVENANCE.md).
+The historical completed items below describe earlier stages. The old-graph
+workspace gate passed with **305 tests, 0 failed, 0 ignored** on
+`5292db93026833c96a4506e4568ef155c99c9cf7`. Main's seven-block runtime passed:
+all seven payloads and normalized witnesses matched A1 exactly. Commands, exact
+baseline and local evidence paths are recorded in
+[PROVENANCE.md](PROVENANCE.md#phase-b-exact-commit-qualification). Four Reth
+dependency security blockers plus DA zstd 0.13.3 remain recorded;
+no audit exception or protocol migration is included.
+
+The historical qualification below predates the merged Reth pin.
+`DEPENDENCY_AUDIT.md` records the tested and selected graphs. Hosted CI for the
+refreshed graph remains pending.
+
+The node's 76 native EVM tests passed on the historical graph. The historical
+adapter qualification retained A2's 278-fixture result (**269 exact, 9 known,
+0 unexpected**) with the unchanged 12-field
+allowance for synthetic balance-overflow cases. This and the seven-block replay
+do not close the broader historical replay, crash/recovery, rollup-driver or
+performance items below.
+
+Historical checklist last updated: 2026-10-20 (Chikyu genesis and schedule)
 
 This list tracks the remaining work required to qualify and cut over to the standalone DogeOS Reth
 2 node. Completed migration evidence is recorded in [CAPABILITY_MATRIX.md](CAPABILITY_MATRIX.md),
@@ -26,7 +48,7 @@ This list tracks the remaining work required to qualify and cut over to the stan
     contained the exact backport of upstream Reth PR #23603 beneath the temporary, reviewed
     inbound/downloaded-header-only transform hook and the generic EIP-3607 empty-code sender
     backport from upstream PR #26644. The Composite-RPC compatibility layer is no longer selected.
-  - This backport was qualified with the REVM 36 adapter. Reth v2.8.1 includes
+  - This backport was qualified with the REVM 36 adapter. Reth v2.11.0 includes
     synchronous writes upstream. The selected fork and current durability
     source check are recorded in [UPSTREAM_PATCHES.md](UPSTREAM_PATCHES.md).
 
@@ -115,11 +137,19 @@ This list tracks the remaining work required to qualify and cut over to the stan
   - Exercise maximum-size blocks, cold start, cold cache, memory growth, and disk growth.
   - Run continuously for thousands of blocks with restart checkpoints.
 
-- [x] **Verify CI on the remote repository.**
-  - `.github/workflows/ci.yml` runs on Rust 1.99.1 and requires formatting, dependency
-    provenance, fixture integrity, workspace tests, Clippy with warnings denied, and
-    no-default-features checks; the RocksDB durability audit is a required gate.
-  - Remaining: attach a green remote-run URL as a qualification record.
+- [ ] **Verify Phase B CI on the remote repository.**
+  - `.github/workflows/ci.yml` runs on Rust **1.100.0** and requires formatting,
+    dependency provenance, fixture integrity, workspace tests, Clippy with warnings
+    denied, no-default-features and the RocksDB durability audit.
+  - Local verification passed **305 tests, 0 failed, 0 ignored** on
+    `5292db93026833c96a4506e4568ef155c99c9cf7`; this does not close hosted CI.
+  - Historical node `319794a25` workspace CI completed with SUCCESS in
+    [run 47790663630](https://github.com/DogeOS69/dogeos-reth/actions/runs/47790663630)
+    on the old graph. Adapter `bf56` CI was green; former Reth `37ceb59` passed
+    compact-codec and remaining build/test checks, with cargo-deny and its two
+    aggregates failing on the four known blockers.
+  - Remaining: verify new-head CI for the refreshed Reth and adapter pins.
+    Security qualification remains blocked independently.
 
 ## P2 — Consumer Migration and Cleanup
 

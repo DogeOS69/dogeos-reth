@@ -11,9 +11,9 @@ use dogeos_hardforks::DogeosHardforks;
 use dogeos_reth_evm::{MAX_L2_BASE_FEE, ScrollBaseFeeProvider};
 use reth_chainspec::{ChainSpecProvider, EthChainSpec};
 use reth_eth_wire::HandleMempoolData;
+use reth_evm::database::StateProviderDatabase;
 use reth_execution_types::ChangedAccount;
 use reth_primitives_traits::Recovered;
-use reth_revm::database::StateProviderDatabase;
 use reth_storage_api::{BlockReaderIdExt, StateProviderFactory};
 use reth_storage_errors::provider::ProviderError;
 use reth_transaction_pool::{

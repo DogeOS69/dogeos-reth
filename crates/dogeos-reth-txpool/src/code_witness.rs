@@ -1,13 +1,19 @@
 //! Bounded, state-dependent admission simulation. Payload building remains the final policy gate.
 
 use crate::DogeosPooledTransaction;
-use alloy_consensus::{BlockHeader, Header, Transaction};
+use alloy_consensus::{BlockHeader, Header, Transaction, transaction::Recovered};
+use dogeos_evm2::DogeOSTransaction;
 use dogeos_reth_evm::{
-    CodeWitnessHandle, CodeWitnessLimit, DEFAULT_MAX_CODE_WITNESS_BYTES, EvmExt,
-    ScrollBaseFeeProvider, ScrollEvmConfig, ScrollNextBlockEnvAttributes,
+    CodeWitnessHandle, CodeWitnessLimit, DEFAULT_MAX_CODE_WITNESS_BYTES, ScrollBaseFeeProvider,
+    ScrollEvmConfig, ScrollNextBlockEnvAttributes,
 };
-use reth_evm::{ConfigureEvm, Evm};
-use reth_revm::{context::result::EVMError, database::StateProviderDatabase, db::CacheDB};
+use evm2::{
+    evm::{CacheDB, Database, Db},
+    registry::HandlerError,
+};
+use reth_evm::{
+    BlockValidationError, ConfigureEvm, Evm, FromRecoveredTx, database::StateProviderDatabase,
+};
 use reth_storage_api::{BlockReaderIdExt, StateProviderFactory};
 use reth_storage_errors::provider::ProviderError;
 use reth_transaction_pool::PoolTransaction;
@@ -45,12 +51,25 @@ pub enum CodeWitnessValidationError {
     /// State could not be opened or read. Callers should return a retryable infrastructure error.
     #[error("code witness simulation provider error: {0}")]
     Provider(#[from] ProviderError),
+    /// A database failed after its provider error type was erased.
+    #[error("code witness simulation database error: {0}")]
+    Database(evm2::DatabaseError),
     /// A canonical head is required to select an exact state snapshot.
     #[error("code witness simulation requires a canonical head")]
     MissingHead,
     /// Ordinary EVM validation failure is not evidence of code overflow.
     #[error("code witness simulation is inconclusive: {0}")]
     Indeterminate(String),
+}
+
+impl From<evm2::DatabaseError> for CodeWitnessValidationError {
+    fn from(error: evm2::DatabaseError) -> Self {
+        if let Some(provider) = error.downcast_ref::<ProviderError>() {
+            Self::Provider(provider.clone())
+        } else {
+            Self::Database(error)
+        }
+    }
 }
 
 /// Executes a pool transaction against the latest canonical parent's exact state, without writes.
@@ -77,12 +96,15 @@ where
         ));
     }
     let provider = client.state_by_block_hash(parent.hash())?;
-    let mut database = CacheDB::new(StateProviderDatabase::new(
+    let mut database = CacheDB::new(Db::new(StateProviderDatabase::new(
         reth_storage_api::EvmStateProviderAdapter(provider),
-    ));
+    )));
     // Skipping the nonce check alone is insufficient: CREATE derives its address from the account
     // nonce. An isolated overlay lets future-nonce transactions execute at their own nonce.
-    database.load_account(transaction.sender())?.info.nonce = transaction.nonce();
+    let sender = transaction.sender();
+    let mut account = database.get_account(&sender)?.unwrap_or_default();
+    account.nonce = transaction.nonce();
+    database.insert_account_info(&sender, account);
     let timestamp = parent.timestamp().checked_add(1).ok_or_else(|| {
         CodeWitnessValidationError::Indeterminate("parent timestamp overflow".to_owned())
     })?;
@@ -106,11 +128,17 @@ where
         .unwrap_or_else(|error| match error {});
     let meter = CodeWitnessHandle::new(config.max_code_witness_bytes, config.max_steps);
     meter.begin_transaction();
-    let mut evm = evm_config.evm_with_env_and_inspector(database, env, meter.inspector());
+    let mut env = env;
+    env.version
+        .features
+        .remove(evm2::EvmFeatures::BASE_FEE_CHECK);
+    let mut evm = evm_config.evm_with_env(database, env);
+    evm.set_inspector(meter.inspector());
     // Underpriced transactions may legitimately wait in the pool for a lower base fee. Execute
     // their code without changing their gas-price inputs; this policy is not fee validation.
-    evm.with_base_fee_check(false);
-    let result = evm.transact(transaction.consensus_ref());
+    let transaction =
+        Recovered::<DogeOSTransaction>::from_recovered_tx(transaction.consensus_ref().cloned());
+    let result = evm.transact(&transaction);
     match meter.exceeded() {
         Some(CodeWitnessLimit::CodeBytes) => {
             return Err(CodeWitnessValidationError::CodeBytes {
@@ -125,9 +153,41 @@ where
         }
         None => {}
     }
-    result.map(|_| ()).map_err(|error| match error {
-        EVMError::Database(error) => CodeWitnessValidationError::Provider(error),
-        error => CodeWitnessValidationError::Indeterminate(error.to_string()),
+    result.map(|_| ()).map_err(|error| {
+        if let Some(database) = error
+            .as_internal()
+            .and_then(|error| error.downcast_other::<evm2::DatabaseError>())
+        {
+            return CodeWitnessValidationError::from(database.clone());
+        }
+        // Keep admission diagnostics stable across the interpreter migration. These are the
+        // same validation failures; classify the native typed error before formatting it.
+        let message = if let Some(BlockValidationError::Other(source)) = error.as_validation()
+            && let Some(handler) = source.downcast_ref::<HandlerError>()
+        {
+            match handler {
+                HandlerError::IntrinsicGasTooLow { required, got } => {
+                    format!("call gas cost ({required}) exceeds the gas limit ({got})")
+                }
+                HandlerError::GasLimitBelowFloor { required, got } => {
+                    format!("gas floor ({required}) exceeds the gas limit ({got})")
+                }
+                HandlerError::EmptyAuthorizationList => "empty authorization list".to_owned(),
+                HandlerError::RejectCallerWithCode => {
+                    "reject transactions from senders with deployed code".to_owned()
+                }
+                HandlerError::TxGasLimitGreaterThanCap { gas_limit, cap } => {
+                    format!("transaction gas limit ({gas_limit}) is greater than the cap ({cap})")
+                }
+                HandlerError::CreateInitCodeSizeLimit { .. } => {
+                    "create initcode size limit".to_owned()
+                }
+                _ => error.to_string(),
+            }
+        } else {
+            error.to_string()
+        };
+        CodeWitnessValidationError::Indeterminate(message)
     })
 }
 
@@ -308,6 +368,16 @@ mod tests {
                 .nonce,
             0
         );
+    }
+
+    #[test]
+    fn native_database_errors_preserve_provider_failure_classification() {
+        let error = ProviderError::HeaderNotFound(B256::ZERO.into());
+        let native = evm2::DatabaseError::new(error, true);
+        assert!(matches!(
+            CodeWitnessValidationError::from(native),
+            CodeWitnessValidationError::Provider(ProviderError::HeaderNotFound(missing)) if missing == B256::ZERO.into()
+        ));
     }
 
     #[test]

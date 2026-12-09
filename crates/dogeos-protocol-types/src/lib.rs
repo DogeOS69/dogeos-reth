@@ -39,3 +39,6 @@ pub use transaction::serde_l1_message_tx_rpc;
 pub mod serde_bincode_compat {
     pub use super::transaction::serde_bincode_compat::*;
 }
+
+#[cfg(feature = "reth-evm2")]
+mod reth_evm2;

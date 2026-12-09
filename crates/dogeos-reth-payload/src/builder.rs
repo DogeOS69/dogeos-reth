@@ -9,16 +9,20 @@ use dogeos_hardforks::DogeosHardforks;
 use dogeos_reth_engine::{ScrollBuiltPayload, ScrollPayloadAttributes};
 use dogeos_reth_evm::{CodeWitnessHandle, ScrollBaseFeeProvider, ScrollNextBlockEnvAttributes};
 use dogeos_reth_primitives::{DogeosPrimitives, ScrollTransactionSigned};
+use evm2::{
+    block::CommitChanges,
+    evm::{CacheDB, Db},
+};
 use reth_basic_payload_builder::{
     BuildArguments, BuildOutcome, MissingPayloadBehaviour, PayloadBuilder, PayloadConfig,
     is_better_payload,
 };
 use reth_chainspec::{ChainSpecProvider, EthChainSpec};
 use reth_errors::{BlockExecutionError, BlockValidationError};
+use reth_evm::database::StateProviderDatabase;
 use reth_evm::{
-    ConfigureEvm, Evm,
-    block::CommitChanges,
-    execute::{BlockBuilder, BlockBuilderOutcome, BlockExecutor, ExecutorTx},
+    ConfigureEvm, Evm, EvmEnv, OnStateHook,
+    execute::{BlockBuilder, BlockBuilderOutcome, ExecutorTx},
 };
 use reth_execution_cache::{CachedStateMetrics, CachedStateMetricsSource, CachedStateProvider};
 use reth_execution_types::BlockExecutionOutput;
@@ -27,14 +31,12 @@ use reth_payload_primitives::BuiltPayloadExecutedBlock;
 use reth_primitives_traits::{
     SignedTransaction, constants::GAS_LIMIT_BOUND_DIVISOR, transaction::TxHashRef,
 };
-use reth_revm::{database::StateProviderDatabase, db::State};
 use reth_storage_api::{EvmStateProvider, EvmStateProviderAdapter, StateProviderFactory};
 use reth_transaction_pool::{
     BestTransactions, BestTransactionsAttributes, PoolTransaction, TransactionPool,
     ValidPoolTransaction,
     error::{InvalidPoolTransactionError, PoolTransactionError},
 };
-use revm::context_interface::Block as _;
 use std::sync::Arc;
 use tracing::{debug, trace, warn};
 
@@ -103,8 +105,13 @@ impl<Pool, Client, EvmConfig> ScrollPayloadBuilder<Pool, Client, EvmConfig> {
 
 impl<Pool, Client, EvmConfig> PayloadBuilder for ScrollPayloadBuilder<Pool, Client, EvmConfig>
 where
-    EvmConfig:
-        ConfigureEvm<Primitives = DogeosPrimitives, NextBlockEnvCtx = ScrollNextBlockEnvAttributes>,
+    EvmConfig: ConfigureEvm<
+            Primitives = DogeosPrimitives,
+            NextBlockEnvCtx = ScrollNextBlockEnvAttributes,
+            BlockExecutorFactory: reth_evm::BlockExecutorFactory<
+                EvmTypes = dogeos_evm2::DogeOSTypes,
+            >,
+        >,
     Client: StateProviderFactory
         + ChainSpecProvider<
             ChainSpec: EthChainSpec
@@ -185,8 +192,13 @@ fn build_payload<EvmConfig, Client, Pool, F>(
     best_txs: F,
 ) -> Result<BuildOutcome<ScrollBuiltPayload>, PayloadBuilderError>
 where
-    EvmConfig:
-        ConfigureEvm<Primitives = DogeosPrimitives, NextBlockEnvCtx = ScrollNextBlockEnvAttributes>,
+    EvmConfig: ConfigureEvm<
+            Primitives = DogeosPrimitives,
+            NextBlockEnvCtx = ScrollNextBlockEnvAttributes,
+            BlockExecutorFactory: reth_evm::BlockExecutorFactory<
+                EvmTypes = dogeos_evm2::DogeOSTypes,
+            >,
+        >,
     Client: StateProviderFactory
         + ChainSpecProvider<
             ChainSpec: EthChainSpec
@@ -229,10 +241,7 @@ where
             .map(|provider| provider as &dyn EvmStateProvider)
             .unwrap_or(&evm_state_provider),
     );
-    let mut db = State::builder()
-        .with_database(cached_reads.as_db_mut(state))
-        .with_bundle_update()
-        .build();
+    let mut db = CacheDB::new(Db::new(cached_reads.as_db_mut(state)));
 
     let chain_spec = client.chain_spec();
     let base_fee = ScrollBaseFeeProvider::new(chain_spec.clone())
@@ -262,16 +271,14 @@ where
     // The handle tracks logical code accesses independently of the database caches. Admission
     // work limits do not apply here: a builder only enforces its block-level code budget.
     let code_witness = CodeWitnessHandle::new(builder_config.max_code_witness_bytes, u64::MAX);
-    let evm = evm_config.evm_with_env_and_inspector(&mut db, evm_env, code_witness.inspector());
-    let mut builder = evm_config.create_block_builder(evm, &parent_header, execution_ctx);
+    let mut evm = evm_config.evm_with_env(&mut db, evm_env.clone());
+    evm.set_inspector(code_witness.inspector());
+    let mut builder = evm_config.create_block_builder(evm, evm_env, &parent_header, execution_ctx);
 
     debug!(target: "payload_builder", id=%payload_id, parent=?parent_header.hash(), "building DogeOS payload");
     if let Some(ref mut handle) = trie_handle {
-        builder
-            .executor_mut()
-            .evm_mut()
-            .db_mut()
-            .set_state_hook(Some(Box::new(handle.take_state_hook())));
+        let mut hook = handle.take_state_hook();
+        builder.set_state_hook(move |state| hook.on_state(state));
     }
     code_witness.begin_transaction();
     builder.apply_pre_execution_changes().map_err(|err| {
@@ -281,7 +288,11 @@ where
     accept_system_code_budget(&code_witness, builder_config.max_code_witness_bytes)?;
 
     let mut info = ExecutionInfo::new();
-    let block_gas_limit = builder.evm().block().gas_limit();
+    let block_gas_limit = builder
+        .evm_env()
+        .block_env()
+        .gas_limit
+        .saturating_to::<u64>();
     let forced_transactions =
         decode_forced_transactions(&attributes).map_err(PayloadBuilderError::other)?;
     let forced_da_bytes = forced_transactions_da_bytes(&forced_transactions);
@@ -339,7 +350,7 @@ where
 
     if !attributes.no_tx_pool {
         let breaker = builder_config.breaker();
-        let base_fee = builder.evm_mut().block().basefee();
+        let base_fee = builder.evm_env().block_base_fee();
         let mut best = best_txs(BestTransactionsAttributes::new(base_fee, None));
         while let Some(pool_tx) = best.next() {
             let tx = pool_tx.to_consensus();
@@ -406,31 +417,19 @@ where
     code_witness.begin_transaction();
     let BlockBuilderOutcome {
         execution_result,
+        execution_state,
         hashed_state,
         trie_updates,
         block,
         ..
     } = if let Some(mut handle) = trie_handle.take() {
-        // Drop the state hook, which sends FinishedStateUpdates and signals the sparse-trie task
-        // to finalize.
-        builder
-            .executor_mut()
-            .evm_mut()
-            .db_mut()
-            .set_state_hook(None);
-        match handle.state_root() {
-            Ok(outcome) => builder.finish(
-                state_provider.as_ref(),
-                Some((
-                    outcome.state_root,
-                    Arc::unwrap_or_clone(outcome.trie_updates),
-                )),
-            )?,
+        builder.finish_with_state_root(state_provider.as_ref(), |_| match handle.state_root() {
+            Ok(outcome) => Ok(Some((outcome.state_root, Arc::unwrap_or_clone(outcome.trie_updates)))),
             Err(err) => {
                 warn!(target: "payload_builder", %err, "sparse trie failed; computing state root synchronously");
-                builder.finish(state_provider.as_ref(), None)?
+                Ok(None)
             }
-        }
+        })?
     } else {
         builder.finish(state_provider.as_ref(), None)?
     };
@@ -455,7 +454,7 @@ where
                 recovered_block: Arc::new(block),
                 execution_output: Arc::new(BlockExecutionOutput {
                     result: execution_result,
-                    state: db.take_bundle(),
+                    state: execution_state,
                 }),
                 hashed_state: Arc::new(hashed_state),
                 trie_updates: Arc::new(trie_updates),
@@ -510,7 +509,7 @@ fn execute_with_code_budget<B: BlockBuilder>(
 ) -> Result<Option<u64>, BlockExecutionError> {
     code_witness.begin_transaction();
     let outcome = builder
-        .execute_transaction_with_commit_condition(tx, |_| code_witness_commit(code_witness));
+        .execute_transaction_with_commit_condition(tx, |_, _| code_witness_commit(code_witness));
     if matches!(outcome, Ok(Some(_))) {
         code_witness.accept_transaction();
     } else {
@@ -526,8 +525,13 @@ mod code_witness_tests {
     use alloy_primitives::{Address, B256, Bytes, Signature, TxKind};
     use dogeos_chainspec::DOGEOS_MAINNET;
     use dogeos_reth_evm::ScrollEvmConfig;
+    use evm2::{
+        bytecode::Bytecode,
+        evm::{AccountInfo, Database, EmptyDB},
+    };
+    use reth_evm::BlockExecutor;
+    use reth_execution_types::BundleSource;
     use reth_primitives_traits::SealedHeader;
-    use revm::{Database, bytecode::Bytecode, database::EmptyDB, state::AccountInfo};
 
     const SENDER: Address = Address::repeat_byte(0x11);
     const FIRST: Address = Address::repeat_byte(0x22);
@@ -549,13 +553,10 @@ mod code_witness_tests {
         Recovered::new_unchecked(tx.into(), SENDER)
     }
 
-    fn state_with_code() -> State<EmptyDB> {
-        let mut state = State::builder()
-            .with_database(EmptyDB::default())
-            .with_bundle_update()
-            .build();
-        state.insert_account(
-            SENDER,
+    fn state_with_code() -> CacheDB<EmptyDB> {
+        let mut state = CacheDB::new(EmptyDB::default());
+        state.insert_account_info(
+            &SENDER,
             AccountInfo {
                 balance: U256::from(1_000_000_000u64),
                 ..Default::default()
@@ -566,8 +567,8 @@ mod code_witness_tests {
             let mut bytes = vec![0x60, value, 0x60, 0x00, 0x55, 0x00];
             bytes.resize(64, 0);
             let code = Bytecode::new_raw(Bytes::from(bytes));
-            state.insert_account(
-                address,
+            state.insert_account_info(
+                &address,
                 AccountInfo {
                     code_hash: code.hash_slow(),
                     code: Some(code),
@@ -605,8 +606,9 @@ mod code_witness_tests {
         let meter = CodeWitnessHandle::new(80, u64::MAX);
         let env = config.next_evm_env(&parent, &attributes).unwrap();
         let ctx = config.context_for_next_block(&parent, attributes).unwrap();
-        let evm = config.evm_with_env_and_inspector(&mut state, env, meter.inspector());
-        let mut builder = config.create_block_builder(evm, &parent, ctx);
+        let mut evm = config.evm_with_env(&mut state, env.clone());
+        evm.set_inspector(meter.inspector());
+        let mut builder = config.create_block_builder(evm, env, &parent, ctx);
 
         assert!(
             execute_with_code_budget(&mut builder, transaction(FIRST, 0), &meter)
@@ -624,8 +626,8 @@ mod code_witness_tests {
         assert_eq!(
             builder
                 .evm_mut()
-                .db_mut()
-                .basic(SENDER)
+                .state_db_mut()
+                .get_account(&SENDER)
                 .unwrap()
                 .unwrap()
                 .nonce,
@@ -634,8 +636,8 @@ mod code_witness_tests {
         assert_eq!(
             builder
                 .evm_mut()
-                .db_mut()
-                .storage(SECOND, U256::ZERO)
+                .state_db_mut()
+                .get_storage(&SECOND, &U256::ZERO)
                 .unwrap(),
             U256::ZERO
         );
@@ -653,10 +655,11 @@ mod code_witness_tests {
                 .is_some()
         );
         assert_eq!(meter.block_code_bytes(), 64);
-        let (_, output) = builder.into_executor().finish().unwrap();
-        assert_eq!(output.receipts.len(), 2);
-        assert_eq!(state.basic(SENDER).unwrap().unwrap().nonce, 2);
-        assert_eq!(state.storage(FIRST, U256::ZERO).unwrap(), U256::ONE);
+        let output = builder.into_executor().finish().unwrap();
+        state.commit_source(&BundleSource(&output.state));
+        assert_eq!(output.result.receipts.len(), 2);
+        assert_eq!(state.get_account(&SENDER).unwrap().unwrap().nonce, 2);
+        assert_eq!(state.get_storage(&FIRST, &U256::ZERO).unwrap(), U256::ONE);
     }
 
     #[test]
@@ -668,8 +671,8 @@ mod code_witness_tests {
         let mut bytes = vec![0x60, 0, 0x60, 0, 0xfd];
         bytes.resize(64, 0);
         let code = Bytecode::new_raw(Bytes::from(bytes));
-        state.insert_account(
-            FIRST,
+        state.insert_account_info(
+            &FIRST,
             AccountInfo {
                 code_hash: code.hash_slow(),
                 code: Some(code),
@@ -679,8 +682,9 @@ mod code_witness_tests {
         let meter = CodeWitnessHandle::new(64, u64::MAX);
         let env = config.next_evm_env(&parent, &attributes).unwrap();
         let ctx = config.context_for_next_block(&parent, attributes).unwrap();
-        let evm = config.evm_with_env_and_inspector(&mut state, env, meter.inspector());
-        let mut builder = config.create_block_builder(evm, &parent, ctx);
+        let mut evm = config.evm_with_env(&mut state, env.clone());
+        evm.set_inspector(meter.inspector());
+        let mut builder = config.create_block_builder(evm, env, &parent, ctx);
 
         assert!(
             execute_with_code_budget(&mut builder, transaction(FIRST, 0), &meter)
@@ -688,10 +692,11 @@ mod code_witness_tests {
                 .is_some()
         );
         assert_eq!(meter.block_code_bytes(), 64);
-        let (_, output) = builder.into_executor().finish().unwrap();
-        assert_eq!(output.receipts.len(), 1);
-        assert!(!output.receipts[0].status());
-        assert_eq!(state.basic(SENDER).unwrap().unwrap().nonce, 1);
+        let output = builder.into_executor().finish().unwrap();
+        state.commit_source(&BundleSource(&output.state));
+        assert_eq!(output.result.receipts.len(), 1);
+        assert!(!output.result.receipts[0].status());
+        assert_eq!(state.get_account(&SENDER).unwrap().unwrap().nonce, 1);
     }
 
     #[test]
@@ -703,8 +708,9 @@ mod code_witness_tests {
         let meter = CodeWitnessHandle::new(63, u64::MAX);
         let env = config.next_evm_env(&parent, &attributes).unwrap();
         let ctx = config.context_for_next_block(&parent, attributes).unwrap();
-        let evm = config.evm_with_env_and_inspector(&mut state, env, meter.inspector());
-        let mut builder = config.create_block_builder(evm, &parent, ctx);
+        let mut evm = config.evm_with_env(&mut state, env.clone());
+        evm.set_inspector(meter.inspector());
+        let mut builder = config.create_block_builder(evm, env, &parent, ctx);
         let forced = ScrollTxEnvelope::L1Message(
             TxL1Message {
                 gas_limit: 100_000,
@@ -725,10 +731,11 @@ mod code_witness_tests {
             )
         ));
         assert_eq!(meter.block_code_bytes(), 0);
-        let (_, output) = builder.into_executor().finish().unwrap();
-        assert!(output.receipts.is_empty());
-        assert_eq!(state.basic(SENDER).unwrap().unwrap().nonce, 0);
-        assert_eq!(state.storage(FIRST, U256::ZERO).unwrap(), U256::ZERO);
+        let output = builder.into_executor().finish().unwrap();
+        state.commit_source(&BundleSource(&output.state));
+        assert!(output.result.receipts.is_empty());
+        assert_eq!(state.get_account(&SENDER).unwrap().unwrap().nonce, 0);
+        assert_eq!(state.get_storage(&FIRST, &U256::ZERO).unwrap(), U256::ZERO);
     }
 
     #[test]
@@ -738,8 +745,8 @@ mod code_witness_tests {
         let (config, parent, attributes) = block_environment();
         let mut state = state_with_code();
         let code = Bytecode::new_raw(HISTORY_STORAGE_CODE.clone());
-        state.insert_account(
-            HISTORY_STORAGE_ADDRESS,
+        state.insert_account_info(
+            &HISTORY_STORAGE_ADDRESS,
             AccountInfo {
                 code_hash: code.hash_slow(),
                 code: Some(code),
@@ -749,8 +756,9 @@ mod code_witness_tests {
         let meter = CodeWitnessHandle::new(1, u64::MAX);
         let env = config.next_evm_env(&parent, &attributes).unwrap();
         let ctx = config.context_for_next_block(&parent, attributes).unwrap();
-        let evm = config.evm_with_env_and_inspector(&mut state, env, meter.inspector());
-        let mut builder = config.create_block_builder(evm, &parent, ctx);
+        let mut evm = config.evm_with_env(&mut state, env.clone());
+        evm.set_inspector(meter.inspector());
+        let mut builder = config.create_block_builder(evm, env, &parent, ctx);
 
         meter.begin_transaction();
         builder.apply_pre_execution_changes().unwrap();
