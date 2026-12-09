@@ -6,7 +6,7 @@
 //! dependency before component integration starts.
 
 /// The pinned Reth production-stack revision selected by the dependency audit.
-pub const RETH_V2_REVISION: &str = "a4fa1c2dc4a97264af1078b6f412f27db07cb53c";
+pub const RETH_V2_REVISION: &str = "490ae46caecc12850ef0fc5e8c2737a2025ddbad";
 
 /// The pinned DogeOS REVM execution adapter selected by the dependency audit.
 pub const DOGEOS_REVM_REVISION: &str = "77a60901f189bce47d9dcc69df7d471293acdabf";

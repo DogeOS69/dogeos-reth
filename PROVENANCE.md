@@ -74,11 +74,16 @@ Reth v2.8.1 / REVM 43.0.3 / alloy-evm 0.39.0 / Alloy API 2.5.0 /
 primitives 1.6.1 / Reth registry crates 0.8.2. See `DEPENDENCY_AUDIT.md` for
 lockfile constraints and the qualification gates.
 
-The Reth dependency pins the merged DogeOS `reth-v2.8.1` revision
-`a4fa1c2dc4a97264af1078b6f412f27db07cb53c` from PR #25. The execution adapter
-remains pinned at `77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock`
-and `scripts/verify-dependency-graph.sh` authenticate both exact sources.
-The frozen oracle, genesis and fixture inputs above are unchanged.
+The Reth dependency selects `tag = "tsuki-v0.14.4-reth-v2.8.1"`, locked to
+`490ae46caecc12850ef0fc5e8c2737a2025ddbad`. The tagged commit adds only
+`UPSTREAM_PATCHES.md` changes to merged PR #25 revision
+`a4fa1c2dc4a97264af1078b6f412f27db07cb53c`. The execution adapter remains pinned at
+`77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock` and
+`scripts/verify-dependency-graph.sh` authenticate the exact sources.
+
+Historical binaries and build receipts keep their original Reth and wrapper
+commits. The tag reference update was checked through locked Cargo metadata
+and source verification.
 
 The previous production pin was `60a17131bc22aa78b0dccd654b96436834a4fe3c`.
 The merged revision adds rewind persistence error handling and cancellation

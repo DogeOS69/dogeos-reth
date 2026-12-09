@@ -1,8 +1,9 @@
 # Upstream patch allowlist
 
 The execution baseline is official Reth **v2.8.1**
-`d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The node pins the canonical DogeOS
-`reth-v2.8.1` branch at the merged PR #25 revision
+`d763342fa185e4e90ee79dc65f6a5706168b0bcb`. The node selects release tag
+`tsuki-v0.14.4-reth-v2.8.1`, locked to `490ae46caecc12850ef0fc5e8c2737a2025ddbad`.
+The tag adds only branch reference documentation to merged PR #25 revision
 `a4fa1c2dc4a97264af1078b6f412f27db07cb53c`. Its `UPSTREAM_PATCHES.md` records the
 source commits, regression tests and upstream-equivalence audit. Production Reth
 crates must come from this immutable source; the legacy `scroll-reth` fork is not

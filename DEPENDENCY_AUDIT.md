@@ -16,7 +16,7 @@ rejects `evm2` packages and features.
 
 | Component | Selection |
 | --- | --- |
-| Reth | DogeOS `reth-v2.8.1` after PR #25 / `a4fa1c2dc4a97264af1078b6f412f27db07cb53c` |
+| Reth | `tsuki-v0.14.4-reth-v2.8.1` / `490ae46caecc12850ef0fc5e8c2737a2025ddbad` |
 | REVM | `43.0.3` |
 | `revm-scroll` | REVM 43 execution adapter / `77a60901f189bce47d9dcc69df7d471293acdabf` |
 | Alloy API family | `2.5.0` |
@@ -27,16 +27,17 @@ rejects `evm2` packages and features.
 | discv5 | `7663c00ee0837ea98547caaedede95d9d6736f4d` (upstream v2.8.1 dependency) |
 | da-codec | `54929786434f00efd00431517a332f1ec8ca58d4` (unchanged) |
 
-The canonical DogeOS branch includes the patch queue based on pristine upstream
-v2.8.1 (`d763342fa185e4e90ee79dc65f6a5706168b0bcb`). Compared with the
-previous production pin `60a17131bc22aa78b0dccd654b96436834a4fe3c`, the
-merged pin includes scoped lint corrections, rewind persistence error handling
-and header-transform cancellation. The consumer lockfile changes only Reth git
-source identities. Earlier build and runtime qualification predates this pin.
+Reth selects `tag = "tsuki-v0.14.4-reth-v2.8.1"`, locked to
+`490ae46caecc12850ef0fc5e8c2737a2025ddbad`. The tagged commit differs from the merged
+PR #25 revision `a4fa1c2dc4a97264af1078b6f412f27db07cb53c` only in `UPSTREAM_PATCHES.md`.
+The patch queue is based on pristine upstream v2.8.1
+(`d763342fa185e4e90ee79dc65f6a5706168b0bcb`). Historical build and runtime
+records retain their tested wrapper and Reth revisions.
 
-Both fork dependencies use immutable remote git revisions. The manifests,
-lockfile and exact source allowlist must agree. Local/path overrides, unpublished
-tags and unreviewed git sources remain rejected by the provenance gate.
+The manifests, lockfile and source guard require this exact Reth tag and resolved
+commit. The other dependencies retain their existing revision pins. The consumer
+lockfile changes only Reth source identities, preserving package versions,
+checksums and dependency edges.
 
 The Reth v2.8.1 manifest permits alloy-trie patch releases, but `0.9.9` adds a
 `HashBuilder` field that the selected Reth source does not initialize. The lockfile
