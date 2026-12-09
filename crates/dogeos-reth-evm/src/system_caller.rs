@@ -1,72 +1,26 @@
-use alloc::{boxed::Box, string::ToString};
+use alloc::string::ToString;
 
 use alloy_eips::eip2935::HISTORY_STORAGE_ADDRESS;
 use alloy_evm::{
     Evm,
-    block::{
-        BlockExecutionError, BlockValidationError, OnStateHook, StateChangePreBlockSource,
-        StateChangeSource,
-    },
+    block::{BlockExecutionError, BlockValidationError},
 };
 use alloy_primitives::B256;
 use dogeos_hardforks::DogeosHardforks;
 use revm::{
     DatabaseCommit,
     context::{Block, result::ResultAndState},
-    state::EvmState,
 };
 
-/// An ephemeral helper type for executing system calls.
-#[derive(derive_more::Debug)]
+/// Executes protocol system calls. State notifications are emitted by the database commit hook.
+#[derive(Debug)]
 pub(crate) struct ScrollSystemCaller<Spec> {
     spec: Spec,
-    /// Optional hook invoked with each state change the executor commits.
-    #[debug("installed={}", hook.is_some())]
-    hook: Option<Box<dyn OnStateHook>>,
 }
 
 impl<Spec> ScrollSystemCaller<Spec> {
-    /// Creates a system caller for a chain's hardfork schedule.
     pub(crate) const fn new(spec: Spec) -> Self {
-        Self { spec, hook: None }
-    }
-
-    /// Replaces the hook that receives state changes the executor commits.
-    ///
-    /// Dropping the previous hook sends `FinishedStateUpdates` to reth's state-root task. Callers
-    /// must therefore clear it before awaiting `state_root()`.
-    pub(crate) fn set_state_hook(&mut self, hook: Option<Box<dyn OnStateHook>>) {
-        self.hook = hook;
-    }
-
-    /// Notifies the installed hook about a state change the executor commits.
-    pub(crate) fn on_state(&mut self, source: StateChangeSource, state: &EvmState) {
-        if let Some(hook) = &mut self.hook {
-            hook.on_state(source, state);
-        }
-    }
-
-    /// Notifies the hook about a rollup-native pre-block transition.
-    ///
-    /// Alloy has no rollup transition variant, so every pre-block hard-fork transition is
-    /// reported with the [`StateChangePreBlockSource::BlockHashesContract`] source, including
-    /// updates to non-EIP-2935 accounts such as the gas price oracle or NativeDogeToken. The
-    /// source is only a phase label: root consumers use the state payload, and consumers must not
-    /// filter or attribute updates by this source. A transition block may report it more than
-    /// once.
-    ///
-    /// The hook fires only when a transition changes state, which in practice is the fork
-    /// activation block.
-    pub(crate) fn on_pre_block_state(&mut self, state: &EvmState) {
-        // Empty state is the sentinel returned by skipped or already-applied transitions.
-        if state.is_empty() {
-            return;
-        }
-
-        self.on_state(
-            StateChangeSource::PreBlock(StateChangePreBlockSource::BlockHashesContract),
-            state,
-        );
+        Self { spec }
     }
 }
 
@@ -83,10 +37,6 @@ where
         if let Some(result) =
             transact_blockhashes_contract_call(&self.spec, parent_block_hash, evm)?
         {
-            self.on_state(
-                StateChangeSource::PreBlock(StateChangePreBlockSource::BlockHashesContract),
-                &result.state,
-            );
             evm.db_mut().commit(result.state);
         }
         Ok(())
@@ -125,16 +75,18 @@ fn transact_blockhashes_contract_call<Halt>(
 mod tests {
     use super::*;
     use crate::{ScrollDefaultPrecompilesFactory, ScrollEvmFactory};
+    use alloc::boxed::Box;
     use alloy_eips::eip2935::HISTORY_STORAGE_CODE;
     use alloy_evm::{EvmEnv, EvmFactory};
-    use alloy_primitives::{Address, U256, keccak256};
+    use alloy_primitives::{U256, keccak256};
     use dogeos_hardforks::{DogeosChainHardforks, DogeosHardfork, ForkCondition};
     use revm::{
         Database,
         bytecode::Bytecode,
         context::{BlockEnv, CfgEnv},
         database::{EmptyDB, State},
-        state::{Account, AccountInfo},
+        state::AccountInfo,
+        state::EvmState,
     };
     use revm_scroll::ScrollSpecId;
     use std::sync::{Arc, Mutex};
@@ -176,7 +128,7 @@ mod tests {
                 block_env(1, 99),
             ),
         );
-        caller.set_state_hook(Some(Box::new(|_, _: &EvmState| {
+        evm.db_mut().set_state_hook(Some(Box::new(|_: EvmState| {
             panic!("blockhash hook fired before Feynman")
         })));
 
@@ -201,11 +153,6 @@ mod tests {
         let parent_hash = B256::repeat_byte(0x22);
         let updates = Arc::new(Mutex::new(Vec::new()));
         let hook_updates = Arc::clone(&updates);
-        caller.set_state_hook(Some(Box::new(move |source, state: &EvmState| {
-            let mut keys = state.keys().copied().collect::<Vec<_>>();
-            keys.sort_unstable();
-            hook_updates.lock().unwrap().push((source, keys));
-        })));
         let mut evm = ScrollEvmFactory::<ScrollDefaultPrecompilesFactory>::default().create_evm(
             state_with_history_contract(),
             EvmEnv::new(
@@ -213,6 +160,13 @@ mod tests {
                 block_env(1, 1),
             ),
         );
+
+        evm.db_mut()
+            .set_state_hook(Some(Box::new(move |state: EvmState| {
+                let mut keys = state.keys().copied().collect::<Vec<_>>();
+                keys.sort_unstable();
+                hook_updates.lock().unwrap().push(keys);
+            })));
 
         caller
             .apply_blockhashes_contract_call(parent_hash, &mut evm)
@@ -228,11 +182,7 @@ mod tests {
         );
         let updates = updates.lock().unwrap();
         assert_eq!(updates.len(), 1);
-        assert!(matches!(
-            updates[0].0,
-            StateChangeSource::PreBlock(StateChangePreBlockSource::BlockHashesContract)
-        ));
-        assert_eq!(updates[0].1, [HISTORY_STORAGE_ADDRESS]);
+        assert_eq!(updates[0], [HISTORY_STORAGE_ADDRESS]);
     }
 
     /// Runs the EIP-2935 pre-block calls of blocks 1 and 2 against the history account loaded
@@ -316,7 +266,7 @@ mod tests {
                 block_env(0, 1),
             ),
         );
-        caller.set_state_hook(Some(Box::new(|_, _: &EvmState| {
+        evm.db_mut().set_state_hook(Some(Box::new(|_: EvmState| {
             panic!("blockhash hook fired at genesis")
         })));
 
@@ -334,29 +284,26 @@ mod tests {
 
     #[test]
     fn pre_block_state_skips_empty_transitions() {
-        let mut caller = ScrollSystemCaller::new(DogeosChainHardforks::mainnet());
+        use crate::transitions::apply_feynman_hard_fork;
+
+        let mut state = state_with_history_contract();
         let updates = Arc::new(Mutex::new(Vec::new()));
         let hook_updates = Arc::clone(&updates);
-        caller.set_state_hook(Some(Box::new(move |source, state: &EvmState| {
+        state.set_state_hook(Some(Box::new(move |state: EvmState| {
             hook_updates
                 .lock()
                 .unwrap()
-                .push((source, state.keys().copied().collect::<Vec<_>>()));
+                .push(state.keys().copied().collect::<Vec<_>>());
         })));
 
-        caller.on_pre_block_state(&EvmState::default());
-
-        let address = Address::repeat_byte(0x44);
-        let mut account = Account::from(AccountInfo::default());
-        account.mark_touch();
-        caller.on_pre_block_state(&[(address, account)].into_iter().collect());
+        assert!(!apply_feynman_hard_fork(&mut state).unwrap().is_empty());
+        assert!(apply_feynman_hard_fork(&mut state).unwrap().is_empty());
 
         let updates = updates.lock().unwrap();
         assert_eq!(updates.len(), 1);
-        assert!(matches!(
-            updates[0].0,
-            StateChangeSource::PreBlock(StateChangePreBlockSource::BlockHashesContract)
-        ));
-        assert_eq!(updates[0].1, [address]);
+        assert_eq!(
+            updates[0],
+            [crate::system_contracts::L1_GAS_PRICE_ORACLE_ADDRESS]
+        );
     }
 }

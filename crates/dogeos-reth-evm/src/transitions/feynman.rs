@@ -34,7 +34,7 @@ const FEYNMAN_L1_GAS_PRICE_ORACLE_STORAGE: [(U256, U256); 3] = [
 ///    - Sets the initial compression penalty threshold and penalty factor values.
 ///    - Sets the `isFeynman` slot to 1 (true).
 ///
-/// Returns the committed state update so the executor can forward it to state hooks.
+/// Returns the committed state update. Database commit hooks observe the update directly.
 pub(crate) fn apply_feynman_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
 where
     DB: Database + DatabaseCommit,
@@ -132,7 +132,11 @@ mod tests {
         for (slot, present_value) in FEYNMAN_L1_GAS_PRICE_ORACLE_STORAGE {
             assert_eq!(
                 committed_oracle.storage.get(&slot),
-                Some(&EvmStorageSlot::new_changed(U256::ZERO, present_value, 0))
+                Some(&EvmStorageSlot::new_changed(
+                    U256::ZERO,
+                    present_value,
+                    revm::state::TransactionId::ZERO
+                ))
             );
         }
 

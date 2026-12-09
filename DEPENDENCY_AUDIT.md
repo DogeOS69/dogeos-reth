@@ -1,56 +1,100 @@
-# Phase 0 dependency audit
+# Dependency audit
 
-Historical baseline: **passed on 2026-08-06; revalidated on 2026-08-13** at the
-clean-Reth stack tip `972366a0bfc11cf6a0d5dc79d5e779cd81e32232`. The table below
-records the current selection; the reproduction commands check the selected graph.
+The migration targets official Reth **v2.8.1** with the reviewed DogeOS patch
+stack, REVM **43.0.3**, alloy-evm **0.39.0**, Alloy API **2.5.0**, Alloy
+primitives/Solidity types **1.6.1**, and the Reth registry compatibility family
+**0.8.2**. CI uses Rust **1.99.1**; the workspace and Reth declared minimum is **1.95**. The current lockfile
+requires at least **1.96.0** through `vergen` / `vergen-git2` / `vergen-lib`
+10.1.0. Rust 1.95 compatibility of this resolved graph is not claimed.
 
-The standalone spike resolves official Reth v2.0.0 plus the reviewed clean-Reth compatibility
-stack as a source dependency and retains DogeOS EVM behavior through `revm-scroll`; it contains
-no copied upstream Reth crate and no production dependency on the legacy `scroll-reth` fork.
+The migration preserves the existing DogeOS hardfork schedule, Shanghai-based
+execution with the existing Scroll extensions, transaction and receipt encodings,
+fees and consensus rules. No new protocol is enabled. The source audit explicitly
+rejects `evm2` packages and features.
 
-| Component | Locked selection |
+## Selected graph
+
+| Component | Selection |
 | --- | --- |
-| Reth | `tsuki-v0.14` / `005acc083ccad7c6d76b28e2da8cbe7593cc3a14` |
-| REVM | `36.0.0` |
-| `revm-scroll` | `tsuki-v0.13` / `516ff663b2fb2503dba8ef6b0d667f16334ac05a` |
-| Alloy API family | `alloy-consensus 1.8.2` |
-| alloy-evm | `0.30.0` |
-| Alloy primitives / Solidity types | `1.5.7` |
+| Reth | `tsuki-v0.14.4-reth-v2.8.1` / `490ae46caecc12850ef0fc5e8c2737a2025ddbad` |
+| REVM | `43.0.3` |
+| `revm-scroll` | REVM 43 execution adapter / `77a60901f189bce47d9dcc69df7d471293acdabf` |
+| Alloy API family | `2.5.0` |
+| alloy-evm | `0.39.0` |
+| Alloy primitives / Solidity types / ABI parser | `1.6.1` |
+| Reth registry compatibility crates | `0.8.2` |
+| alloy-trie | `0.9.8` (Reth v2.8.1 lockfile selection) |
+| discv5 | `7663c00ee0837ea98547caaedede95d9d6736f4d` (upstream v2.8.1 dependency) |
+| da-codec | `54929786434f00efd00431517a332f1ec8ca58d4` (unchanged) |
 
-The first `feat/drop-scroll-patch` candidate resolved REVM 34 and
-`alloy-evm 0.27.3`, so it was rejected. The evaluation branch
-`chore/upgrade-revm-v36` (revision `1b87ecf...`) was merged into the canonical
-`dogeos` branch on 2026-08-12 (PRs #16/#17: drop the Scroll REVM fork, upgrade
-to REVM 36). The workspace pins `revm-scroll` to `tsuki-v0.13` and Reth to
-`tsuki-v0.14`. The Reth tag retains the P2P, RPC and reorg backports from
-DogeOS69/reth #11–19 and bounded session queues from #21, and includes the trie
-iterator seek-boundary fix (#22, upstream #28264), atomic forkchoice validation
-(#23, upstream #27247), canonical rewind preparation (#24), and the CA trust
-update (#8). The latter changes Reth's lockfile and Dockerfile, not its manifest,
-so it does not propagate security package versions into consumer resolution.
-This workspace's existing lockfile already has the reviewed patched levels:
-`aws-lc-rs` 1.18.2, `aws-lc-sys` 0.46.0, `rustls-webpki` 0.103.16, and
-`webpki-root-certs` / `webpki-roots` 1.0.10. No registry versions change in this repin.
-The DogeOS REVM tag adds the Veridise follow-ups from DogeOS69/dogeos-revm #23–28
-and the BLOCKHASH optimization (#22) on top of
-TsukiV2. It retains the upfront-balance fix and removal of the optional L1 fee
-buffer. The graph still requires a single REVM 36 and alloy-evm 0.30.0 instance.
-The audit checks both encoded tag sources and the exact commits above in
-`Cargo.lock`; tags alone are not the source allowlist.
+Reth selects `tag = "tsuki-v0.14.4-reth-v2.8.1"`, locked to
+`490ae46caecc12850ef0fc5e8c2737a2025ddbad`. The tagged commit differs from the merged
+PR #25 revision `a4fa1c2dc4a97264af1078b6f412f27db07cb53c` only in `UPSTREAM_PATCHES.md`.
+The patch queue is based on pristine upstream v2.8.1
+(`d763342fa185e4e90ee79dc65f6a5706168b0bcb`). Historical build and runtime
+records retain their tested wrapper and Reth revisions.
 
-The Reth source manifest uses compatible semver ranges for a subset of the
-Alloy 1.5 components. Cargo otherwise selected a newer incompatible parser
-subtree. `Cargo.lock` therefore intentionally pins the `alloy-dyn-abi`,
-`alloy-json-abi`, `alloy-sol-*`, and `alloy-primitives` group to `1.5.7`, the
-same group recorded by the Reth v2.0.0 lockfile.
+The manifests, lockfile and source guard require this exact Reth tag and resolved
+commit. The other dependencies retain their existing revision pins. The consumer
+lockfile changes only Reth source identities, preserving package versions,
+checksums and dependency edges.
 
-## Reproduction
+The Reth v2.8.1 manifest permits alloy-trie patch releases, but `0.9.9` adds a
+`HashBuilder` field that the selected Reth source does not initialize. The lockfile
+therefore retains upstream's `0.9.8`. The independent `dogeos-protocol-types`
+manifest uses Alloy `2.5` / primitives `1.6` compatibility ranges; it does not
+inherit Reth workspace exact pins. Resolution in this workspace is checked for a
+single matching version of each API component.
+
+The upstream `discv5` git source is admitted at exactly the commit above; this is
+an explicit addition to the source allowlist, not a git-source wildcard.
+
+## Compatible CI updates and remaining security blockers
+
+The selected Reth source includes five retained compatibility patch groups plus
+follow-up dependency updates, behavior-preserving lint corrections and CI workflow
+gating. This consumer retains the previously selected versions below.
+
+| Package | Consumer lockfile selection |
+| --- | --- |
+| libz-sys | `1.1.33` |
+| tokio | `1.53.3` (also the direct workspace dependency floor) |
+| url / form_urlencoded | `2.5.9` / `1.2.3` |
+| zstd-safe / zstd-sys | `7.4.0` / `2.1.2+zstd.1.5.7` |
+| zstd | `0.13.3`, retained because the unchanged DA codec requires `=0.13.3` |
+
+Reth keeps its manifest range at `zstd = "0.13"` to permit the DA codec's exact
+pin, while its own lockfile selects zstd 0.13.4 (and 0.14.3 in the separate
+version family). A dependency's lockfile does not control this workspace.
+No zstd 0.14 / zstd-safe 8 branch is present in this consumer lockfile.
+
+Reth PR #25's own `deny.toml` accepts five unresolved findings involving
+`crypto-bigint` 0.5.5, `curve25519-dalek` 4.1.3, `chrono`, `humantime` and
+`pin-utils`. Its `UPSTREAM_PATCHES.md` records the advisory IDs and removal
+criteria. Reth also updates its own `serde_json` lock to 1.0.157 for
+`RUSTSEC-2026-0649` and `RUSTSEC-2026-0650`. The node retains `serde_json`
+1.0.151 and its existing advisory policy. The upstream lock and exceptions
+apply to Reth's workspace.
+
+The node also retains
+[RUSTSEC-2026-0391](https://rustsec.org/advisories/RUSTSEC-2026-0391): zstd 0.13.3's
+borrowed-context streaming constructors can carry abandoned plaintext into the
+next stream. Updating zstd-safe/sys does not apply the high-level wrapper fix in
+zstd 0.13.4. The DA helper creates a fresh encoder, but that observation does not
+remove the package advisory or establish whole-graph non-reachability.
+
+The findings in the consumer graph remain unresolved. Security qualification
+requires separate advisory validation alongside the workspace checks below.
+
+## Qualification
 
 ```sh
-scripts/verify-dependency-graph.sh
-cargo check -p dogeos-reth-spike --locked --offline
-cargo test -p dogeos-reth-spike --locked --offline
+cargo +1.99.1 fetch --locked
+rustup run 1.99.1 scripts/verify-workspace.sh
 ```
 
-This validates the dependency family only. It is not evidence yet for any
-Engine, EVM, storage, RPC, or networking capability in the matrix.
+The workspace script checks formatting, exact source provenance, absence of
+`evm2`, frozen fixtures, RocksDB synchronous writes, all-target compilation,
+execution tests, Clippy with warnings denied, and explicit feature selection.
+Provenance and fixture hashes are separate gates from execution regressions.
+The `fixtures/SHA256SUMS` manifest remains byte-for-byte unchanged.

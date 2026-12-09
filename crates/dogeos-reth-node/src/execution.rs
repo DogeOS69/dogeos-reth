@@ -2,7 +2,7 @@ use crate::DogeosCompatibleNodeTypes;
 use dogeos_reth_evm::ScrollEvmConfig;
 use reth_node_builder::{BuilderContext, FullNodeTypes, components::ExecutorBuilder};
 
-/// Constructs the DogeOS REVM 36 executor configuration for node components.
+/// Constructs the DogeOS REVM 43 executor configuration for node components.
 #[derive(Debug, Default, Clone, Copy)]
 #[non_exhaustive]
 pub struct DogeosExecutorBuilder;

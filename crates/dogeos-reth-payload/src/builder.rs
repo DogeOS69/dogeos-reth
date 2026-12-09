@@ -9,7 +9,6 @@ use dogeos_hardforks::DogeosHardforks;
 use dogeos_reth_engine::{ScrollBuiltPayload, ScrollPayloadAttributes};
 use dogeos_reth_evm::{CodeWitnessHandle, ScrollBaseFeeProvider, ScrollNextBlockEnvAttributes};
 use dogeos_reth_primitives::{DogeosPrimitives, ScrollTransactionSigned};
-use either::Either;
 use reth_basic_payload_builder::{
     BuildArguments, BuildOutcome, MissingPayloadBehaviour, PayloadBuilder, PayloadConfig,
     is_better_payload,
@@ -21,7 +20,7 @@ use reth_evm::{
     block::CommitChanges,
     execute::{BlockBuilder, BlockBuilderOutcome, BlockExecutor, ExecutorTx},
 };
-use reth_execution_cache::CachedStateProvider;
+use reth_execution_cache::{CachedStateMetrics, CachedStateMetricsSource, CachedStateProvider};
 use reth_execution_types::BlockExecutionOutput;
 use reth_payload_builder_primitives::PayloadBuilderError;
 use reth_payload_primitives::BuiltPayloadExecutedBlock;
@@ -29,7 +28,7 @@ use reth_primitives_traits::{
     SignedTransaction, constants::GAS_LIMIT_BOUND_DIVISOR, transaction::TxHashRef,
 };
 use reth_revm::{database::StateProviderDatabase, db::State};
-use reth_storage_api::StateProviderFactory;
+use reth_storage_api::{EvmStateProvider, EvmStateProviderAdapter, StateProviderFactory};
 use reth_transaction_pool::{
     BestTransactions, BestTransactionsAttributes, PoolTransaction, TransactionPool,
     ValidPoolTransaction,
@@ -201,7 +200,7 @@ where
     let BuildArguments {
         mut cached_reads,
         execution_cache,
-        mut trie_handle,
+        state_root_handle: mut trie_handle,
         config,
         cancel,
         best_payload,
@@ -210,17 +209,26 @@ where
         parent_header,
         attributes,
         payload_id,
+        ..
     } = config;
 
-    let mut state_provider = client.state_by_block_hash(parent_header.hash())?;
-    if let Some(execution_cache) = execution_cache {
-        state_provider = Box::new(CachedStateProvider::new(
-            state_provider,
+    let state_provider = client.state_by_block_hash(parent_header.hash())?;
+    let evm_state_provider = EvmStateProviderAdapter(&state_provider);
+    let cached_state_provider = execution_cache.map(|execution_cache| {
+        CachedStateProvider::new(
+            &evm_state_provider,
             execution_cache.cache().clone(),
-            execution_cache.metrics().clone(),
-        ));
-    }
-    let state = StateProviderDatabase::new(state_provider.as_ref());
+            Some(CachedStateMetrics::zeroed(
+                CachedStateMetricsSource::Builder,
+            )),
+        )
+    });
+    let state = StateProviderDatabase::new(
+        cached_state_provider
+            .as_ref()
+            .map(|provider| provider as &dyn EvmStateProvider)
+            .unwrap_or(&evm_state_provider),
+    );
     let mut db = State::builder()
         .with_database(cached_reads.as_db_mut(state))
         .with_bundle_update()
@@ -258,10 +266,12 @@ where
     let mut builder = evm_config.create_block_builder(evm, &parent_header, execution_ctx);
 
     debug!(target: "payload_builder", id=%payload_id, parent=?parent_header.hash(), "building DogeOS payload");
-    if let Some(ref handle) = trie_handle {
+    if let Some(ref mut handle) = trie_handle {
         builder
             .executor_mut()
-            .set_state_hook(Some(Box::new(handle.state_hook())));
+            .evm_mut()
+            .db_mut()
+            .set_state_hook(Some(Box::new(handle.take_state_hook())));
     }
     code_witness.begin_transaction();
     builder.apply_pre_execution_changes().map_err(|err| {
@@ -342,7 +352,7 @@ where
             {
                 best.mark_invalid(
                     &pool_tx,
-                    &InvalidPoolTransactionError::ExceedsGasLimit(tx.gas_limit(), block_gas_limit),
+                    InvalidPoolTransactionError::ExceedsGasLimit(tx.gas_limit(), block_gas_limit),
                 );
                 continue;
             }
@@ -358,7 +368,7 @@ where
                 Ok(None) => {
                     best.mark_invalid(
                         &pool_tx,
-                        &InvalidPoolTransactionError::other(CodeWitnessBudgetExceeded {
+                        InvalidPoolTransactionError::other(CodeWitnessBudgetExceeded {
                             limit: builder_config.max_code_witness_bytes,
                         }),
                     );
@@ -371,7 +381,7 @@ where
                     if !error.is_nonce_too_low() {
                         best.mark_invalid(
                             &pool_tx,
-                            &InvalidPoolTransactionError::Consensus(
+                            InvalidPoolTransactionError::Consensus(
                                 reth_primitives_traits::transaction::error::InvalidTransactionError::TxTypeNotSupported,
                             ),
                         );
@@ -399,10 +409,15 @@ where
         hashed_state,
         trie_updates,
         block,
+        ..
     } = if let Some(mut handle) = trie_handle.take() {
         // Drop the state hook, which sends FinishedStateUpdates and signals the sparse-trie task
         // to finalize.
-        builder.executor_mut().set_state_hook(None);
+        builder
+            .executor_mut()
+            .evm_mut()
+            .db_mut()
+            .set_state_hook(None);
         match handle.state_root() {
             Ok(outcome) => builder.finish(
                 state_provider.as_ref(),
@@ -442,8 +457,8 @@ where
                     result: execution_result,
                     state: db.take_bundle(),
                 }),
-                hashed_state: Either::Left(Arc::new(hashed_state)),
-                trie_updates: Either::Left(Arc::new(trie_updates)),
+                hashed_state: Arc::new(hashed_state),
+                trie_updates: Arc::new(trie_updates),
             })
         };
     let payload = ScrollBuiltPayload::new(sealed_block, executed, info.total_fees);
@@ -501,7 +516,7 @@ fn execute_with_code_budget<B: BlockBuilder>(
     } else {
         code_witness.reject_transaction();
     }
-    outcome
+    outcome.map(|gas| gas.map(|gas| gas.tx_gas_used()))
 }
 
 #[cfg(test)]
@@ -797,7 +812,7 @@ mod tests {
     }
 
     impl BestTransactions for VecBestTransactions {
-        fn mark_invalid(&mut self, _: &Self::Item, _: &InvalidPoolTransactionError) {}
+        fn mark_invalid(&mut self, _: &Self::Item, _: InvalidPoolTransactionError) {}
         fn no_updates(&mut self) {}
         fn set_skip_blobs(&mut self, _: bool) {}
     }

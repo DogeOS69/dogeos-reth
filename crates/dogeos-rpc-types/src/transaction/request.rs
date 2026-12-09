@@ -25,6 +25,16 @@ pub(crate) const BLOB_REQUEST_UNSUPPORTED: &str = "blob transactions are not sup
 #[serde(transparent)]
 pub struct ScrollTransactionRequest(TransactionRequest);
 
+impl From<super::ScrollRpcTransaction> for ScrollTransactionRequest {
+    fn from(value: super::ScrollRpcTransaction) -> Self {
+        let recovered = value.inner.inner;
+        let sender = recovered.signer();
+        let mut request: Self = recovered.into_inner().into();
+        request.0.from = Some(sender);
+        request
+    }
+}
+
 impl ScrollTransactionRequest {
     pub fn into_inner(self) -> TransactionRequest {
         self.0

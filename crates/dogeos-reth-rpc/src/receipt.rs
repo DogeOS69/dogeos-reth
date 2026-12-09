@@ -13,7 +13,17 @@ pub struct ScrollReceiptConverter;
 
 impl ReceiptConverter<DogeosPrimitives> for ScrollReceiptConverter {
     type RpcReceipt = ScrollTransactionReceipt;
+    type RpcLog = Log;
     type Error = EthApiError;
+
+    fn convert_log(
+        &self,
+        log: Log,
+        _receipt: &ScrollReceipt,
+        _header: &reth_primitives_traits::SealedHeader<alloy_consensus::Header>,
+    ) -> Result<Self::RpcLog, Self::Error> {
+        Ok(log)
+    }
 
     fn convert_receipts(
         &self,

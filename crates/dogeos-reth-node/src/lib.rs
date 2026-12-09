@@ -165,6 +165,7 @@ impl DogeosNodeTypes {
             Default::default(),
             Default::default(),
             Default::default(),
+            Default::default(),
         )
         .extend_rpc_modules(move |ctx| {
             let priority_fee_api = dogeos_reth_rpc::DogeosPriorityFeeApi::new(

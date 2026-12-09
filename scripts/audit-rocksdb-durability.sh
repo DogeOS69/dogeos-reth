@@ -10,12 +10,12 @@ cargo metadata --locked --offline --format-version 1 > "$metadata_file"
 
 provider_manifest=$(jq -r '
     .packages[]
-    | select(.name == "reth-provider" and .version == "2.0.0")
+    | select(.name == "reth-provider" and .version == "2.8.1")
     | .manifest_path
 ' "$metadata_file")
 
 if [ -z "$provider_manifest" ]; then
-    echo "Reth 2 provider source was not found in the locked graph" >&2
+    echo "Reth 2.8.1 provider source was not found in the locked graph" >&2
     exit 1
 fi
 
@@ -25,6 +25,6 @@ if grep -Eq 'set_sync\(true\)' "$provider_source"; then
     exit 0
 fi
 
-echo "release blocker: locked Reth 2 provider has no set_sync(true) write option" >&2
+echo "release blocker: locked Reth 2.8.1 provider has no set_sync(true) write option" >&2
 echo "source: $provider_source" >&2
 exit 1

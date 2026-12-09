@@ -2,19 +2,19 @@
 name = "dogeos-protocol-types"
 version = "0.1.0"
 edition.workspace = true
-rust-version = "1.91.0"
+rust-version.workspace = true
 license.workspace = true
 publish = false
 
 [dependencies]
-# Alloy's protocol traits are semver-compatible across the supported consumer
-# range. Keep this Reth-free crate independent from the exact versions selected
+# Protocol traits target the Alloy 2.5 API family (with primitives 1.6).
+# Use independent semver ranges rather than workspace exact pins. Keep this Reth-free crate independent from the exact versions selected
 # by the surrounding Reth workspace so downstream applications can use their
 # own compatible Alloy patch releases.
 alloy-rlp = { version = "0.3", default-features = false }
-alloy-eips = { version = "1.6", default-features = false }
-alloy-consensus = { version = "1.6", default-features = false }
-alloy-primitives = { version = "1.5", default-features = false, features = ["rlp"] }
+alloy-eips = { version = "2.5", default-features = false }
+alloy-consensus = { version = "2.5", default-features = false }
+alloy-primitives = { version = "1.6", default-features = false, features = ["rlp"] }
 
 # misc
 derive_more = { workspace = true, features = ["display"] }
@@ -32,7 +32,7 @@ reth-primitives-traits = { workspace = true, optional = true }
 modular-bitfield = { workspace = true, optional = true }
 
 # serde
-alloy-serde = { version = "1.6", default-features = false, optional = true }
+alloy-serde = { version = "2.5", default-features = false, optional = true }
 serde = { workspace = true, features = ["derive"], optional = true }
 
 [dev-dependencies]

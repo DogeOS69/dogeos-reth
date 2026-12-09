@@ -4,8 +4,9 @@ use core::iter;
 use alloy_eips::eip7685::Requests;
 use alloy_primitives::U256;
 use alloy_rpc_types_engine::{
-    BlobsBundleV1, ExecutionPayloadEnvelopeV2, ExecutionPayloadEnvelopeV3,
-    ExecutionPayloadEnvelopeV4, ExecutionPayloadFieldV2, ExecutionPayloadV1, ExecutionPayloadV3,
+    BlobsBundleV1, ExecutionData, ExecutionPayload, ExecutionPayloadEnvelopeV2,
+    ExecutionPayloadEnvelopeV3, ExecutionPayloadEnvelopeV4, ExecutionPayloadFieldV2,
+    ExecutionPayloadV1, ExecutionPayloadV3,
 };
 use dogeos_reth_primitives::{DogeosBlock, DogeosPrimitives};
 use reth_payload_primitives::{BuiltPayload, BuiltPayloadExecutedBlock};
@@ -98,5 +99,14 @@ impl From<ScrollBuiltPayload> for ExecutionPayloadEnvelopeV4 {
             envelope_inner: value.into(),
             execution_requests: Default::default(),
         }
+    }
+}
+
+impl From<ScrollBuiltPayload> for ExecutionData {
+    fn from(value: ScrollBuiltPayload) -> Self {
+        let block = value.into_sealed_block();
+        let (payload, sidecar) =
+            ExecutionPayload::from_block_unchecked(block.hash(), &block.into_block());
+        Self { payload, sidecar }
     }
 }

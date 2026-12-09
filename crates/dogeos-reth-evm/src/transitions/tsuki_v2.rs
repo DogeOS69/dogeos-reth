@@ -44,7 +44,7 @@ const HASH_CHAIN_QUEUE_BYTECODE_HASH: B256 =
 /// later block and on networks whose genesis already holds the hash-chain queue (mainnet). Balance,
 /// nonce and storage are kept.
 ///
-/// Returns the committed state update so the executor can forward it to state hooks.
+/// Returns the committed state update. Database commit hooks observe the update directly.
 pub(crate) fn apply_tsuki_v2_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
 where
     DB: Database + DatabaseCommit,

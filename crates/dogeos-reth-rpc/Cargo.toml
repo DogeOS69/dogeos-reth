@@ -8,6 +8,7 @@ repository.workspace = true
 publish = false
 
 [dependencies]
+reth-trie-common.workspace = true
 alloy-consensus.workspace = true
 alloy-eips.workspace = true
 alloy-json-rpc.workspace = true

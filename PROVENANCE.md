@@ -66,27 +66,34 @@ The baseline command intentionally validates source identity and chain inputs
 only. The fixture command validates JSON structure and the byte manifest.
 Neither command treats Storage V1 bytes as a protocol oracle.
 
-## Phase 0 dependency spike inputs (historical)
+## Reth v2.8.1 migration inputs
 
-These were the Phase 0 evaluation inputs. The production stack has since moved
-to `DogeOS69/reth` (stack base `5235056be94c584edce6ba7900f163aaa9b8cda0`,
-selected tip `972366a0bfc11cf6a0d5dc79d5e779cd81e32232` — the RocksDB durability,
-inbound/downloaded-header-only transform, and EIP-3607 empty-code sender layers;
-the prior selected tip was `f851224ee9aaf21c76a14e844cbd12d9756f5f3b`, and the Composite-RPC layer is
-no longer selected). The EIP-3607 layer backports upstream PR #26644 (merge
-`62808bd060e4c7398e3fb6df93881950b1433b18`) through DogeOS behavior commit
-`04e5c6ff415a3e8d1e299d6419b3b31ac88f3a8e` as recorded in `UPSTREAM_PATCHES.md` and
-`DEPENDENCY_AUDIT.md`; `Cargo.lock` remains the authoritative resolved graph.
+The migration baseline for this repository is
+`304bef877139b24ce9713c84c67949913e090be0`. The execution dependency family is
+Reth v2.8.1 / REVM 43.0.3 / alloy-evm 0.39.0 / Alloy API 2.5.0 /
+primitives 1.6.1 / Reth registry crates 0.8.2. See `DEPENDENCY_AUDIT.md` for
+lockfile constraints and the qualification gates.
 
-The standalone dependency spike used upstream Reth `v2.0.0` at
-`eb4c15e5e36d8776d46629beae4c0a69af7ab04f` and evaluated the
-`chore/upgrade-revm-v36` revision of `dogeos-revm` at
-`1b87ecf17af029ac2f39e8ad362f3503ff2f4583`.  These were immutable inputs to
-the spike.
+The Reth dependency selects `tag = "tsuki-v0.14.4-reth-v2.8.1"`, locked to
+`490ae46caecc12850ef0fc5e8c2737a2025ddbad`. The tagged commit adds only
+`UPSTREAM_PATCHES.md` changes to merged PR #25 revision
+`a4fa1c2dc4a97264af1078b6f412f27db07cb53c`. The execution adapter remains pinned at
+`77a60901f189bce47d9dcc69df7d471293acdabf`. `Cargo.lock` and
+`scripts/verify-dependency-graph.sh` authenticate the exact sources.
 
-Reth v2.0.0 specifies the Alloy API crates at `1.8.2`, `alloy-evm` at
-`0.30.0`, and its lower-level `alloy-primitives`/`alloy-sol-types` pair at
-`1.5.x`. The Reth v2.0.0 lockfile resolves that lower-level group to `1.5.7`;
-the spike pins the same group rather than incorrectly forcing
-`alloy-primitives` to `1.8.2` or allowing independently upgraded parser
-packages to drift out of compatibility.
+Historical binaries and build receipts keep their original Reth and wrapper
+commits. The tag reference update was checked through locked Cargo metadata
+and source verification.
+
+The previous production pin was `60a17131bc22aa78b0dccd654b96436834a4fe3c`.
+The merged revision adds rewind persistence error handling and cancellation
+of abandoned header transforms. Prior execution results keep their original
+source identities. The consumer lockfile changes only Reth source identities
+and retains the independently pinned DA codec and zstd 0.13.3. See
+`DEPENDENCY_AUDIT.md` for the fork's advisory policy and the findings in this
+consumer graph.
+
+The Phase 0 spike historically used Reth v2.0.0
+`eb4c15e5e36d8776d46629beae4c0a69af7ab04f` and evaluated DogeOS REVM
+`1b87ecf17af029ac2f39e8ad362f3503ff2f4583`; those historical revisions are not
+the selected v2.8.1 production graph.

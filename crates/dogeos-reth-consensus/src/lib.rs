@@ -46,7 +46,7 @@ pub enum DogeosConsensusError {
 
 impl From<DogeosConsensusError> for ConsensusError {
     fn from(value: DogeosConsensusError) -> Self {
-        Self::Other(value.to_string())
+        Self::other(value)
     }
 }
 
@@ -59,6 +59,7 @@ impl FullConsensus<DogeosPrimitives> for DogeosConsensus {
         block: &RecoveredBlock<DogeosBlock>,
         result: &BlockExecutionResult<ScrollReceipt>,
         receipt_root_bloom: Option<ReceiptRootBloom>,
+        _block_access_list_hash: Option<B256>,
     ) -> Result<(), ConsensusError> {
         let cumulative_gas_used = result
             .receipts
@@ -129,7 +130,7 @@ impl Consensus<DogeosBlock> for DogeosConsensus {
             .ommers()
             .is_some_and(|ommers| !ommers.is_empty())
         {
-            return Err(ConsensusError::Other("uncles not allowed".into()));
+            return Err(ConsensusError::msg("uncles not allowed"));
         }
         if block.ommers_hash() != EMPTY_OMMER_ROOT_HASH {
             return Err(ConsensusError::TheMergeOmmerRootIsNotEmpty);
@@ -180,6 +181,8 @@ impl HeaderValidator<alloy_consensus::Header> for DogeosConsensus {
             || header.excess_blob_gas().is_some()
             || header.parent_beacon_block_root().is_some()
             || header.requests_hash().is_some()
+            || header.block_access_list_hash().is_some()
+            || header.slot_number().is_some()
         {
             return Err(DogeosConsensusError::BlobFieldsPresent.into());
         }
@@ -358,29 +361,49 @@ mod tests {
         header.difficulty = U256::from(2);
         assert!(matches!(
             consensus.validate_header(&SealedHeader::seal_slow(header)),
-            Err(ConsensusError::Other(message)) if message.contains("difficulty must be one")
+            Err(ConsensusError::Other(message)) if message.to_string().contains("difficulty must be one")
         ));
 
         let mut header = valid_header();
         header.beneficiary = Address::repeat_byte(1);
         assert!(matches!(
             consensus.validate_header(&SealedHeader::seal_slow(header)),
-            Err(ConsensusError::Other(message)) if message.contains("coinbase is not zero")
+            Err(ConsensusError::Other(message)) if message.to_string().contains("coinbase is not zero")
         ));
 
         let mut header = valid_header();
         header.nonce = B64::repeat_byte(1);
         assert!(matches!(
             consensus.validate_header(&SealedHeader::seal_slow(header)),
-            Err(ConsensusError::Other(message)) if message.contains("nonce is not zero")
+            Err(ConsensusError::Other(message)) if message.to_string().contains("nonce is not zero")
         ));
 
         let mut header = valid_header();
         header.extra_data = alloy_primitives::Bytes::from_static(b"clique");
         assert!(matches!(
             consensus.validate_header(&SealedHeader::seal_slow(header)),
-            Err(ConsensusError::Other(message)) if message.contains("extra data must be empty")
+            Err(ConsensusError::Other(message)) if message.to_string().contains("extra data must be empty")
         ));
+    }
+
+    #[test]
+    fn amsterdam_header_extensions_are_rejected() {
+        // The old header decoder could not represent these fields. A dependency upgrade must
+        // not make either extension valid, including an explicitly zero slot number.
+        for (bal_hash, slot) in [
+            (Some(B256::ZERO), None),
+            (None, Some(0)),
+            (Some(B256::repeat_byte(1)), Some(42)),
+        ] {
+            let mut header = valid_header();
+            header.block_access_list_hash = bal_hash;
+            header.slot_number = slot;
+            assert!(matches!(
+                DogeosConsensus.validate_header(&SealedHeader::seal_slow(header)),
+                Err(ConsensusError::Other(error))
+                    if error.downcast_ref::<DogeosConsensusError>() == Some(&DogeosConsensusError::BlobFieldsPresent)
+            ));
+        }
     }
 
     #[test]
@@ -402,7 +425,7 @@ mod tests {
         header.base_fee_per_gas = Some(DOGEOS_MAXIMUM_BASE_FEE + 1);
         assert!(matches!(
             DogeosConsensus.validate_header(&SealedHeader::seal_slow(header)),
-            Err(ConsensusError::Other(message)) if message.contains("base fee exceeds")
+            Err(ConsensusError::Other(message)) if message.to_string().contains("base fee exceeds")
         ));
     }
 
@@ -453,7 +476,12 @@ mod tests {
 
         assert!(
             DogeosConsensus
-                .validate_block_post_execution(&block_with_gas_used(EXECUTED_GAS), &result, None)
+                .validate_block_post_execution(
+                    &block_with_gas_used(EXECUTED_GAS),
+                    &result,
+                    None,
+                    None
+                )
                 .is_ok()
         );
         for claimed in [EXECUTED_GAS - 1, EXECUTED_GAS + 1, 0] {
@@ -462,6 +490,7 @@ mod tests {
                     DogeosConsensus.validate_block_post_execution(
                         &block_with_gas_used(claimed),
                         &result,
+                        None,
                         None,
                     ),
                     Err(ConsensusError::BlockGasUsed { gas, .. })

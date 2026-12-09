@@ -14,7 +14,6 @@ alloy-evm = { workspace = true, features = ["rpc"] }
 alloy-primitives.workspace = true
 alloy-rpc-types-engine = { workspace = true, optional = true }
 auto_impl.workspace = true
-derive_more.workspace = true
 dogeos-chainspec.workspace = true
 dogeos-hardforks.workspace = true
 dogeos-protocol-types.workspace = true
@@ -30,6 +29,8 @@ revm-scroll.workspace = true
 serde = { workspace = true, optional = true }
 
 [dev-dependencies]
+alloy-rpc-types-debug.workspace = true
+reth-trie-common.workspace = true
 eyre.workspace = true
 reth-revm = { workspace = true, features = ["witness"] }
 reth-storage-api.workspace = true

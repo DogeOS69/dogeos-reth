@@ -22,14 +22,13 @@ This list tracks the remaining work required to qualify and cut over to the stan
     Historical replay through the transitions remains a separate qualification item below.
 
 - [x] **Integrate the RocksDB synchronous-write durability fix.**
-  - The selected `DogeOS69/reth` revision `972366a0bfc11cf6a0d5dc79d5e779cd81e32232`
-    contains the exact backport of upstream Reth PR #23603 beneath the temporary, reviewed
+  - The historical Reth v2.0 pin `972366a0bfc11cf6a0d5dc79d5e779cd81e32232`
+    contained the exact backport of upstream Reth PR #23603 beneath the temporary, reviewed
     inbound/downloaded-header-only transform hook and the generic EIP-3607 empty-code sender
     backport from upstream PR #26644. The Composite-RPC compatibility layer is no longer selected.
-  - The Reth 2 / REVM 36 dependency family and `revm-scroll` branch remain unchanged.
-  - The exact revision, rationale, validation, and removal condition are recorded in
-    [UPSTREAM_PATCHES.md](UPSTREAM_PATCHES.md).
-  - `scripts/audit-rocksdb-durability.sh` passes without weakening the audit.
+  - This backport was qualified with the REVM 36 adapter. Reth v2.8.1 includes
+    synchronous writes upstream. The selected fork and current durability
+    source check are recorded in [UPSTREAM_PATCHES.md](UPSTREAM_PATCHES.md).
 
 - [ ] **Qualify RocksDB crash durability.**
   - Add crash-during-write, restart, and reorg durability tests.
@@ -117,7 +116,7 @@ This list tracks the remaining work required to qualify and cut over to the stan
   - Run continuously for thousands of blocks with restart checkpoints.
 
 - [x] **Verify CI on the remote repository.**
-  - `.github/workflows/ci.yml` runs on Rust 1.93.0 and requires formatting, dependency
+  - `.github/workflows/ci.yml` runs on Rust 1.99.1 and requires formatting, dependency
     provenance, fixture integrity, workspace tests, Clippy with warnings denied, and
     no-default-features checks; the RocksDB durability audit is a required gate.
   - Remaining: attach a green remote-run URL as a qualification record.

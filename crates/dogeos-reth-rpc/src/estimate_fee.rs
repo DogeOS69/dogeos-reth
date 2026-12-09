@@ -4,7 +4,7 @@ use alloy_eips::{BlockId, eip2718::Encodable2718};
 use alloy_primitives::{Address, Signature, TxKind, U64, U256, keccak256};
 use alloy_rpc_types_eth::{
     TransactionRequest,
-    state::{AccountOverride, StateOverride},
+    state::{AccountOverride, EvmOverrides, StateOverride},
 };
 use dogeos_chainspec::DogeosChainSpec;
 use dogeos_protocol_types::{ScrollTxEnvelope, ScrollTypedTransaction};
@@ -153,7 +153,8 @@ where
                 }
 
                 let chain_spec = eth.provider().chain_spec();
-                let mut database = StateProviderDatabase::new(&state);
+                let mut database =
+                    StateProviderDatabase::new(reth_storage_api::EvmStateProviderAdapter(&state));
                 let header = eth
                     .provider()
                     .sealed_header_by_id(state_block)
@@ -197,8 +198,11 @@ where
                         &eth,
                         evm_env,
                         request.clone().into(),
-                        &state,
-                        Some(overrides),
+                        reth_storage_api::EvmStateProviderAdapter(&state),
+                        EvmOverrides {
+                            state: Some(overrides),
+                            ..Default::default()
+                        },
                     )?
                     .saturating_to::<u64>()
                 } else {

@@ -39,7 +39,7 @@ const TSUKI_NATIVE_DOGE_TOKEN_STORAGE: [(U256, U256); 1] = [(
 /// makes the transition compatible with mainnet genesis predeploys: if genesis already contains
 /// code at the same address, the migration is a no-op and does not overwrite it.
 ///
-/// Returns the committed state update so the executor can forward it to state hooks.
+/// Returns the committed state update. Database commit hooks observe the update directly.
 pub(crate) fn apply_tsuki_hard_fork<DB>(db: &mut DB) -> Result<EvmState, DB::Error>
 where
     DB: Database + DatabaseCommit,
@@ -125,7 +125,7 @@ mod tests {
             Some(&EvmStorageSlot::new_changed(
                 U256::ZERO,
                 TSUKI_NATIVE_DOGE_TOKEN_TOTAL_SUPPLY,
-                0
+                revm::state::TransactionId::ZERO
             ))
         );
     }

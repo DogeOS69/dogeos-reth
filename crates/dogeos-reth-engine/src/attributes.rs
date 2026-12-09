@@ -55,6 +55,11 @@ impl PayloadAttributesTrait for ScrollPayloadAttributes {
         self.payload_attributes.timestamp
     }
 
+    fn slot_number(&self) -> Option<u64> {
+        // DogeOS does not use Ethereum slot-number payload fields.
+        None
+    }
+
     fn withdrawals(&self) -> Option<&Vec<alloy_eips::eip4895::Withdrawal>> {
         self.payload_attributes.withdrawals.as_ref()
     }

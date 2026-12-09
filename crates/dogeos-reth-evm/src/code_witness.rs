@@ -13,7 +13,7 @@ use alloy_primitives::{Address, B256};
 use revm::{
     Inspector,
     bytecode::opcode,
-    context_interface::{ContextTr, Transaction},
+    context_interface::{ContextTr, JournalTr, Transaction},
     inspector::JournalExt,
     interpreter::{
         CallInputs, CallOutcome, CreateInputs, CreateOutcome, InstructionResult, Interpreter,

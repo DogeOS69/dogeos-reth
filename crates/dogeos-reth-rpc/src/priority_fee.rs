@@ -214,7 +214,9 @@ where
                 .provider()
                 .state_by_block_id(last_header.hash().into())
                 .map_err(|error| ErrorObjectOwned::from(EthApiError::from(error)))?;
-            let mut state = StateProviderDatabase::new(state.as_ref());
+            let mut state = StateProviderDatabase::new(reth_storage_api::EvmStateProviderAdapter(
+                state.as_ref(),
+            ));
             ScrollBaseFeeProvider::new(self.eth.provider().chain_spec())
                 .predict_next_block_base_fee(&mut state, last_header.header())
                 .map_err(|error| ErrorObjectOwned::from(EthApiError::Internal(error.into())))?
