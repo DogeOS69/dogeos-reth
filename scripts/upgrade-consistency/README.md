@@ -27,7 +27,21 @@ Have the build coordinator record each receipt after the successful locked build
 | `buildLog` | Build log path, absolute or relative to the receipt |
 | `buildLogSha256` | SHA-256 of the build log |
 
-The binary embeds the Reth commit. The receipt supplies the build coordinator's attestation of the wrapper commit and compiled artifact. Preflight verifies the receipt against the executable, the embedded Reth SHA, the committed lock, and the recorded build log. The expected Reth commits are pinned in `run.py`.
+The binary embeds the Reth commit. The receipt supplies the build coordinator's attestation of the wrapper commit and compiled artifact. Preflight verifies the receipt against the executable, the embedded Reth SHA, the committed lock, and the recorded build log. The approved Reth sources are explicitly listed in `run.py`.
+
+The baseline retains `tsuki-v0.14` at
+`005acc083ccad7c6d76b28e2da8cbe7593cc3a14`. A1 accepts its historical
+`rev=a4fa1c2dc4a97264af1078b6f412f27db07cb53c` source or
+`tsuki-v0.14.4-reth-v2.8.1` at `490ae46caecc12850ef0fc5e8c2737a2025ddbad`.
+Phase B accepts its historical `rev=a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`
+source or `tsuki-v0.14.4-reth-v2.11.0` at
+`0d49e1a7227e1ec938ed67cbfbe3656061693c54`. Each lockfile must select exactly
+one approved source, and its resolved commit must match the binary and receipt.
+
+Existing build receipts and `RESULTS.md` retain the historical build identities.
+The tag commits add only Reth branch reference documentation. A run using a
+tagged build requires its own matching wrapper commit, executable, build log
+and receipt.
 
 ## Run coverage
 

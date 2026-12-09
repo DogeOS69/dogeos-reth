@@ -2,11 +2,12 @@
 
 Phase B uses official Reth **v2.11.0**
 `b9abbcc1b982755baa9021e6874e2e58936ca65f` as the direct base of a ported
-compatibility patch queue, without A1 ancestry. The node pins canonical DogeOS
-`reth-v2.11.0` at the merged PR #26 revision
+compatibility patch queue, without A1 ancestry. The node selects release tag
+`tsuki-v0.14.4-reth-v2.11.0`, locked to `0d49e1a7227e1ec938ed67cbfbe3656061693c54`.
+The tag adds only branch reference documentation to merged PR #26 revision
 `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`. Its `UPSTREAM_PATCHES.md` records original
 sources, regressions and removal criteria. The DogeOS adapter is pinned at
-`43eec80b04efbffe4939eb52cdbff4012d71df76` in `DogeOS69/dogeos-evm2`.
+`0af9c49f3ca5f9e591730e6aadc6b12368186692` in `DogeOS69/dogeos-evm2`.
 
 | Retained group | Required behavior |
 | --- | --- |

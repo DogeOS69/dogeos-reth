@@ -44,10 +44,14 @@ def single(name, version=None, source=None):
         require(package["source"] == source, f'{name} source {package["source"]}, expected {source}')
 
 
-reth = immutable_source(dependencies["reth-node-builder"], "Reth")
-require(reth == "git+https://github.com/DogeOS69/reth.git?rev=a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5#a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5", "Reth differs from the reviewed Phase B fork")
+reth = "git+https://github.com/DogeOS69/reth.git?tag=tsuki-v0.14.4-reth-v2.11.0#0d49e1a7227e1ec938ed67cbfbe3656061693c54"
+for name, dependency in dependencies.items():
+    if isinstance(dependency, dict) and dependency.get("git") == "https://github.com/DogeOS69/reth.git":
+        require(dependency.get("tag") == "tsuki-v0.14.4-reth-v2.11.0"
+                and not any(key in dependency for key in ("rev", "branch", "path")),
+                f"{name} must use the approved Reth tag")
 adapter = immutable_source(dependencies["dogeos-evm2"], "dogeos-evm2")
-require(adapter == "git+https://github.com/DogeOS69/dogeos-evm2.git?rev=43eec80b04efbffe4939eb52cdbff4012d71df76#43eec80b04efbffe4939eb52cdbff4012d71df76", "adapter differs from the reviewed Phase B source")
+require(adapter == "git+https://github.com/DogeOS69/dogeos-evm2.git?rev=0af9c49f3ca5f9e591730e6aadc6b12368186692#0af9c49f3ca5f9e591730e6aadc6b12368186692", "adapter differs from the reviewed Phase B source")
 evm2 = "git+https://github.com/DaniPopes/evm2?rev=66687c18b34d3bdbb899f5eb7605070615c03475#66687c18b34d3bdbb899f5eb7605070615c03475"
 core = "git+https://github.com/paradigmxyz/reth-core?rev=275ce4cf5befeb9f1e8acd935ff2882d2d25fc61#275ce4cf5befeb9f1e8acd935ff2882d2d25fc61"
 da = "git+https://github.com/scroll-tech/da-codec?rev=54929786434f00efd00431517a332f1ec8ca58d4#54929786434f00efd00431517a332f1ec8ca58d4"

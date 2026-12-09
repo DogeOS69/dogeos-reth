@@ -10,8 +10,8 @@ from the node dependency graph. A1 remains an external differential oracle.
 | Component | Selection |
 | --- | --- |
 | Upstream Reth | v2.11.0 / `b9abbcc1b982755baa9021e6874e2e58936ca65f` |
-| DogeOS Reth compatibility fork | `reth-v2.11.0` after PR #26 / `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5` |
-| DogeOS evm2 adapter | `43eec80b04efbffe4939eb52cdbff4012d71df76` |
+| DogeOS Reth compatibility fork | `tsuki-v0.14.4-reth-v2.11.0` / `0d49e1a7227e1ec938ed67cbfbe3656061693c54` |
+| DogeOS evm2 adapter | `0af9c49f3ca5f9e591730e6aadc6b12368186692` |
 | evm2 / macros / inspectors | `66687c18b34d3bdbb899f5eb7605070615c03475` |
 | Reth core crates | `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61` / API 0.8.2 |
 | Alloy API | 2.5.0 |
@@ -20,13 +20,14 @@ from the node dependency graph. A1 remains an external differential oracle.
 | curve25519-dalek | 5.1.0 |
 | DA encoder | `54929786434f00efd00431517a332f1ec8ca58d4` (unchanged) |
 
-The canonical DogeOS `reth-v2.11.0` branch carries the patch queue from
-PR #26 directly on pristine upstream v2.11.0. Compared with the former pin
-`c493a31fcfd415fdf72edcb7b09482d592aeae69`, it includes header-transform cancellation and
-rewind persistence error handling. The node and adapter select the same Reth
-revision to share Rust type identities. The consumer lockfile changes the git
-source identities of 103 Reth packages and the adapter while retaining all
-package versions, checksums, and dependency edges.
+Reth selects `tag = "tsuki-v0.14.4-reth-v2.11.0"`, locked to
+`0d49e1a7227e1ec938ed67cbfbe3656061693c54`. The tagged commit differs from merged PR #26
+revision `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5` only in `UPSTREAM_PATCHES.md`.
+The node and adapter select the same tag and locked commit to share Rust type
+identities. The consumer lockfile changes the git source identities of 103 Reth
+packages and the adapter while retaining all package versions, checksums, and
+dependency edges. Historical build and runtime evidence retains its tested
+wrapper and Reth revisions.
 
 Consumers must repeat root patches: dependency manifests do not propagate their
 `[patch]` tables. The node mirrors the five reth-core patches and redirects
@@ -34,8 +35,8 @@ Consumers must repeat root patches: dependency manifests do not propagate their
 Reth. The optional unused evm2-jit patch is omitted from this consumer because
 no JIT feature is selected. There must be exactly one evm2 execution family.
 
-`scripts/verify-dependency-graph.sh` checks exact core/evm2 sources, immutable full
-Reth/adapter git revisions, one Alloy family, no REVM/alloy-evm packages, no
+`scripts/verify-dependency-graph.sh` checks the exact Reth tag and resolved commit,
+full adapter/core/evm2 revisions, one Alloy family, no REVM/alloy-evm packages, no
 non-workspace path packages, and the complete git-source allowlist. Development
 paths deliberately fail this release gate; the reviewed forks are now published
 and pinned. The existing frozen fixture manifest check remains required.

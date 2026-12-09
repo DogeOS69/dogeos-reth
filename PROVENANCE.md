@@ -108,12 +108,14 @@ oracle/fixture provenance above remains applicable; A1 passes are not Phase B
 passes, and no protocol/genesis fixture is rewritten for this migration.
 
 Phase B uses pristine upstream v2.11.0 `b9abbcc1b982755baa9021e6874e2e58936ca65f`
-as the patch queue base. The canonical DogeOS `reth-v2.11.0` branch is pinned
-at the merged PR #26 revision `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`.
+as the patch queue base. The Reth dependency selects
+`tag = "tsuki-v0.14.4-reth-v2.11.0"`, locked to `0d49e1a7227e1ec938ed67cbfbe3656061693c54`.
+The tagged commit adds only `UPSTREAM_PATCHES.md` changes to merged PR #26
+revision `a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5`.
 The graph retains evm2 `66687c18b34d3bdbb899f5eb7605070615c03475` through the
 upstream DaniPopes redirect and reth-core `275ce4cf5befeb9f1e8acd935ff2882d2d25fc61`.
 The adapter is pinned at
-`43eec80b04efbffe4939eb52cdbff4012d71df76` in
+`0af9c49f3ca5f9e591730e6aadc6b12368186692` in
 `https://github.com/DogeOS69/dogeos-evm2.git`, based on A2 PR1. The provenance gate
 rejects temporary path overrides. See `DEPENDENCY_AUDIT.md` for real validation evidence
 and remaining security blockers. Engine wire versions, hardfork configuration and

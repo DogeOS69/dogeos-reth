@@ -19,10 +19,18 @@ from local_node import (
 
 
 BASELINE_WRAPPER = "304bef877139b24ce9713c84c67949913e090be0"
-RETH_COMMITS = {
-    "baseline": "005acc083ccad7c6d76b28e2da8cbe7593cc3a14",
-    "a1": "a4fa1c2dc4a97264af1078b6f412f27db07cb53c",
-    "b": "a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5",
+RETH_SOURCES = {
+    "baseline": (
+        "git+https://github.com/DogeOS69/reth.git?tag=tsuki-v0.14#005acc083ccad7c6d76b28e2da8cbe7593cc3a14",
+    ),
+    "a1": (
+        "git+https://github.com/DogeOS69/reth.git?rev=a4fa1c2dc4a97264af1078b6f412f27db07cb53c#a4fa1c2dc4a97264af1078b6f412f27db07cb53c",
+        "git+https://github.com/DogeOS69/reth.git?tag=tsuki-v0.14.4-reth-v2.8.1#490ae46caecc12850ef0fc5e8c2737a2025ddbad",
+    ),
+    "b": (
+        "git+https://github.com/DogeOS69/reth.git?rev=a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5#a5c9d8806d2aba65b95154dcc3d512ec92bf1fe5",
+        "git+https://github.com/DogeOS69/reth.git?tag=tsuki-v0.14.4-reth-v2.11.0#0d49e1a7227e1ec938ed67cbfbe3656061693c54",
+    ),
 }
 GENERATOR = "scripts/tsuki-witness-corpus"
 SENDER = "0xf39fd6e51aad88f6f4ce6ab8827279cfffb92266"
@@ -170,15 +178,14 @@ def node_inputs(label, spec, report):
     identity = {
         "binary": str(binary), "binarySha256": binary_hash, "wrapperRepository": str(repo),
         "wrapperCommit": revision, "cargoLockSha256": digest(lock), "rethLockSources": pins,
-        "expectedRethCommit": RETH_COMMITS[label],
     }
     report.data["provenance"]["binaries"][label] = identity
-    locked = {pin.rsplit("#", 1)[-1] for pin in pins}
     require(
-        locked == {RETH_COMMITS[label]},
-        f"{label} committed Cargo.lock resolves Reth to {sorted(locked)}, expected {RETH_COMMITS[label]}",
+        len(pins) == 1 and pins[0] in RETH_SOURCES[label],
+        f"{label} committed Cargo.lock has an unapproved Reth source: {pins}",
     )
-    identity["rethCommit"] = locked.pop()
+    identity["rethCommit"] = pins[0].rsplit("#", 1)[-1]
+    identity["expectedRethCommit"] = identity["rethCommit"]
     identity["binaryVersion"] = command_output([str(binary), "--version"]).decode().strip()
     compiled = re.search(r"(?m)^Commit SHA:\s*([0-9a-f]{40})$", identity["binaryVersion"])
     require(compiled and compiled[1] == identity["rethCommit"],
@@ -725,7 +732,7 @@ def preflight(args, report, root):
         name: sha256(Path(__file__).with_name(name)) for name in ("run.py", "local_node.py")
     }
     inputs = {}
-    for name in RETH_COMMITS:
+    for name in RETH_SOURCES:
         inputs[name] = node_inputs(name, getattr(args, name), report)
         identity = provenance["binaries"][name]
         verify_build_receipt(name, args.build_receipts / f"{name}.json", identity)
@@ -754,7 +761,7 @@ def preflight(args, report, root):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in RETH_COMMITS:
+    for name in RETH_SOURCES:
         parser.add_argument(
             f"--{name}", nargs=3, required=True, metavar=("BINARY", "WRAPPER_REPO", "WRAPPER_SHA"),
         )
