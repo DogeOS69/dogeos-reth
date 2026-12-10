@@ -28,6 +28,7 @@ reth-evm.workspace = true
 reth-engine-primitives.workspace = true
 reth-engine-local.workspace = true
 reth-chainspec.workspace = true
+reth-consensus.workspace = true
 reth-db-api.workspace = true
 reth-node-builder.workspace = true
 reth-node-types.workspace = true
@@ -54,7 +55,6 @@ alloy-eips.workspace = true
 alloy-genesis.workspace = true
 dogeos-hardforks = { workspace = true, features = ["std"] }
 reth-chain-state.workspace = true
-reth-consensus.workspace = true
 reth-db.workspace = true
 reth-db-common.workspace = true
 reth-provider = { workspace = true, features = ["test-utils"] }
