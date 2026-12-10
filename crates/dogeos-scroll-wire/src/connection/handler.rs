@@ -1,6 +1,6 @@
 use super::ScrollWireConnection;
 use crate::{
-    ScrollWireConfig, ScrollWireEvent,
+    ScrollWireConfig,
     protocol::{ScrollMessage, ScrollWireProtocolState},
 };
 use reth_network::protocol::{ConnectionHandler, OnNotSupported};
@@ -46,14 +46,7 @@ impl ConnectionHandler for ScrollConnectionHandler {
     ) -> Self::Connection {
         trace!(target: "dogeos::scroll_wire", %peer_id, ?direction, "scroll-wire connection established");
         let (to_connection, outbound) = tokio::sync::mpsc::unbounded_channel();
-        let _ = self
-            .state
-            .event_sender()
-            .send(ScrollWireEvent::connection_established(
-                direction,
-                peer_id,
-                to_connection,
-            ));
-        ScrollWireConnection::new(peer_id, conn, direction, outbound, self.state)
+        let peer = self.state.register(peer_id, to_connection);
+        ScrollWireConnection::new(conn, direction, outbound, self.state.admission, peer)
     }
 }

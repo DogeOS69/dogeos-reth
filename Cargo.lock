@@ -3085,10 +3085,14 @@ name = "dogeos-scroll-wire"
 version = "0.1.0"
 dependencies = [
  "alloy-consensus",
+ "alloy-eips",
  "alloy-primitives",
  "alloy-rlp",
+ "dogeos-protocol-types",
+ "dogeos-reth-consensus",
  "dogeos-reth-primitives",
  "futures",
+ "reth-consensus",
  "reth-eth-wire",
  "reth-network",
  "reth-network-api",
