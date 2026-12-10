@@ -280,8 +280,10 @@ where
 
     fn components_builder(&self) -> Self::ComponentsBuilder {
         let network = if self.args.enable_scroll_wire {
-            let (network, manager) = DogeosNetworkBuilder::new()
-                .with_scroll_wire(dogeos_scroll_wire::ScrollWireConfig::new(true));
+            let (network, manager) = DogeosNetworkBuilder::new().with_scroll_wire(
+                dogeos_scroll_wire::ScrollWireConfig::new(true)
+                    .with_authorized_signer(self.args.scroll_wire_signer),
+            );
             self.scroll_wire.install(manager);
             network
         } else {

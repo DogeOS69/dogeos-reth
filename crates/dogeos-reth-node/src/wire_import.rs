@@ -85,7 +85,9 @@ mod tests {
         DogeosScrollWireEngineImporter,
         tokio::sync::mpsc::UnboundedReceiver<BeaconEngineMessage<DogeosEngineTypes>>,
     ) {
-        let (_events_tx, events) = tokio::sync::mpsc::unbounded_channel();
+        let (_handler, events) = dogeos_scroll_wire::ScrollWireProtocolHandler::new(
+            dogeos_scroll_wire::ScrollWireConfig::new(true),
+        );
         let (engine_tx, engine_rx) = tokio::sync::mpsc::unbounded_channel();
         (
             DogeosScrollWireEngineImporter::new(
