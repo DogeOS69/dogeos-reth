@@ -2,8 +2,9 @@
 
 This branch ports the existing DogeOS node onto the upstream Hegotá experimental
 execution stack. It preserves the existing fork schedule through TsukiV2. Kasei
-activation and its business-required PQ features remain separate implementation
-work; upgrading these dependencies does not enable them.
+now has an optional `kaseiTime` activation boundary and a distinct adapter spec ID.
+Built-in networks leave it unscheduled; its business-required PQ features remain
+separate implementation work. The marker currently inherits TsukiV2 rules.
 
 ## Checkouts and sources
 
@@ -16,7 +17,7 @@ These branches form the experiment; only this node checkout is needed to build:
 | `dogeos-reth` | `codex/kasei-experiment` | DogeOS node `59532f9005a68c184d772dcdbe16d6925f5cef76` |
 
 Published dependency commits: Reth `1c35135572cb6799effb7b586b7c1320c9d70df6` and
-adapter `0e4321f5feb5987b00d24a3f6f3c748556e38bf5`.
+adapter `a3780f1c4f16006d49695a84004b8c3289592854`.
 
 Reth starts directly on the upstream branch, with the DogeOS patch queue ported
 on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/1c35135572cb6799effb7b586b7c1320c9d70df6/UPSTREAM_PATCHES.md)
@@ -32,6 +33,17 @@ All cross-repository Cargo dependencies use immutable Git revisions and the
 lockfile records their resolved sources. No sibling checkouts or local branch
 names are required. The earlier provenance and Phase-B reports in this repository
 describe the pre-experiment baseline, not this branch's source graph.
+
+## Kasei fork boundary
+
+`DogeosHardfork::Kasei` follows TsukiV2. Custom genesis documents can set
+`config.kaseiTime` (number, decimal string or hexadecimal string), requiring
+`tsukiV2Time` at or before it. An absent or null value leaves Kasei disabled;
+mainnet, Chikyu and dev keep `Never` by default. At activation, block import,
+Engine payload conversion and payload building select `DogeOSSpecId::KASEI`.
+The timestamp participates in the existing P2P fork-ID schedule without changing
+the genesis block hash. The adapter retains its TsukiV2 default and execution
+baseline; adding this marker does not activate the Kasei EIPs.
 
 ## Compatibility adaptations
 
@@ -57,26 +69,26 @@ Blob/KZG functionality remains disabled. No EIP-8288 activation is introduced.
 
 Rust 1.100.0, macOS:
 
-- `cargo check --locked --workspace --all-targets`: passed.
-- `cargo nextest run --locked --workspace --all-targets -j 3 --retries 0
-  --no-fail-fast`: 307 passed, zero skipped.
+- Workspace nextest coverage: 274 non-chainspec tests passed. After adapting the
+  upstream latest-fork oracle for an unscheduled final fork, all 39 chainspec tests
+  passed in the targeted rerun (313 distinct tests covered overall).
 - `cargo clippy --locked --workspace --all-targets -- -D warnings`: passed.
 - `cargo check --locked --workspace --no-default-features`: passed.
-- Source-provenance, frozen fixture and RocksDB durability source checks: passed.
-- DogeOS package formatting and `git diff --check`: passed.
+- Source-provenance, frozen fixture and workspace formatting checks: passed.
+- Adapter: three spec tests, 10 integration tests and one doctest passed;
+  all-feature Clippy and no-default-features checks passed.
 
-After replacing sibling paths with published Git revisions, the 307 workspace
-tests, source/fixture/durability checks and workspace formatting were rerun and
-passed. Metadata confirms no external local paths and no package-version drift;
-the provenance checker also rejects an injected external local dependency,
-an incorrect Reth revision and a duplicate evm2 package.
+Coverage includes Kasei timestamp validation, before/at/after activation, custom
+config roundtrips, built-in defaults, unchanged frozen fork IDs and genesis hashes,
+import/build/Engine selection, plus existing execution and witness regressions.
+The upstream `ChainSpec::latest_fork_id` assumes the final configured fork is active
+at some point; the reference test now uses its normal fork-ID API at a maximum
+head to handle the explicit `Never` entry. DogeOS already handles `Never` correctly.
 
-The test run includes compact/JSON roundtrips, payload building, pool maintenance,
-witness recording, execution fee paths and disabled frame requests.
-Unused root Alloy patches, upstream CLI macro deprecations and the pre-existing
-spike crate's unused-dependency notices remain warnings.
-
-With Git dependencies, `cargo fmt --all -- --check` applies to this workspace.
+Published dependency metadata has no external local paths. Unused root Alloy
+patches, upstream CLI macro deprecations and the pre-existing spike crate's
+unused-dependency notices remain warnings. The previous migration also passed
+all-target compilation and the RocksDB synchronous-write source audit.
 
 The historical upgrade-consistency harness has not been rerun for this branch.
-No live devnet, SBV/zkVM proving run or Kasei activation test is claimed here.
+No live devnet, SBV/zkVM proving run or Kasei EIP activation test is claimed here.

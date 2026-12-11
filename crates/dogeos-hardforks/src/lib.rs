@@ -23,6 +23,8 @@ hardfork!(
         /// Tsuki fee and gas-pricing rules: D48/E10 EIP-1559 parameters, the 420,000 gwei
         /// base-fee cap, EIP-7709 BLOCKHASH pricing and the combined L1-fee balance check.
         TsukiV2,
+        /// Kasei execution upgrade boundary after TsukiV2.
+        Kasei,
     }
 );
 
@@ -32,7 +34,7 @@ pub const CHIKYU_TSUKI_V2_TIMESTAMP: u64 = 1_798_761_600;
 
 impl DogeosHardfork {
     /// DogeOS Chikyu activation schedule from the operator-provided genesis document.
-    pub const fn chikyu() -> [(Self, ForkCondition); 5] {
+    pub const fn chikyu() -> [(Self, ForkCondition); 6] {
         [
             (Self::Feynman, ForkCondition::Timestamp(0)),
             (Self::Galileo, ForkCondition::Timestamp(1_790_030_800)),
@@ -42,28 +44,31 @@ impl DogeosHardfork {
                 Self::TsukiV2,
                 ForkCondition::Timestamp(CHIKYU_TSUKI_V2_TIMESTAMP),
             ),
+            (Self::Kasei, ForkCondition::Never),
         ]
     }
 
     /// DogeOS mainnet activation schedule.
-    pub const fn mainnet() -> [(Self, ForkCondition); 5] {
+    pub const fn mainnet() -> [(Self, ForkCondition); 6] {
         [
             (Self::Feynman, ForkCondition::Timestamp(0)),
             (Self::Galileo, ForkCondition::Timestamp(0)),
             (Self::GalileoV2, ForkCondition::Timestamp(0)),
             (Self::Tsuki, ForkCondition::Timestamp(0)),
             (Self::TsukiV2, ForkCondition::Timestamp(0)),
+            (Self::Kasei, ForkCondition::Never),
         ]
     }
 
     /// Development-network activation schedule.
-    pub const fn dev() -> [(Self, ForkCondition); 5] {
+    pub const fn dev() -> [(Self, ForkCondition); 6] {
         [
             (Self::Feynman, ForkCondition::Timestamp(0)),
             (Self::Galileo, ForkCondition::Timestamp(0)),
             (Self::GalileoV2, ForkCondition::Timestamp(0)),
             (Self::Tsuki, ForkCondition::Timestamp(0)),
             (Self::TsukiV2, ForkCondition::Timestamp(0)),
+            (Self::Kasei, ForkCondition::Never),
         ]
     }
 }
@@ -89,6 +94,12 @@ pub trait DogeosHardforks: EthereumHardforks {
     /// Returns whether TsukiV2 is active at `timestamp`.
     fn is_tsuki_v2_active_at_timestamp(&self, timestamp: u64) -> bool {
         self.dogeos_fork_activation(DogeosHardfork::TsukiV2)
+            .active_at_timestamp(timestamp)
+    }
+
+    /// Returns whether Kasei is active at `timestamp`.
+    fn is_kasei_active_at_timestamp(&self, timestamp: u64) -> bool {
+        self.dogeos_fork_activation(DogeosHardfork::Kasei)
             .active_at_timestamp(timestamp)
     }
 }
@@ -208,6 +219,23 @@ mod tests {
     }
 
     #[test]
+    fn kasei_is_ordered_after_tsuki_v2_and_unscheduled_on_builtin_networks() {
+        assert!(DogeosHardfork::TsukiV2 < DogeosHardfork::Kasei);
+        assert_eq!(DogeosHardfork::Kasei.name(), "Kasei");
+        for forks in [
+            DogeosChainHardforks::mainnet(),
+            DogeosChainHardforks::chikyu(),
+            DogeosChainHardforks::dev(),
+        ] {
+            assert_eq!(
+                forks.dogeos_fork_activation(DogeosHardfork::Kasei),
+                ForkCondition::Never
+            );
+            assert!(!forks.is_kasei_active_at_timestamp(u64::MAX));
+        }
+    }
+
+    #[test]
     fn absent_fork_fails_closed() {
         let hardforks =
             DogeosChainHardforks::new([(DogeosHardfork::Feynman, ForkCondition::Timestamp(0))]);
@@ -216,5 +244,6 @@ mod tests {
             ForkCondition::Never
         );
         assert!(!hardforks.is_tsuki_v2_active_at_timestamp(u64::MAX));
+        assert!(!hardforks.is_kasei_active_at_timestamp(u64::MAX));
     }
 }

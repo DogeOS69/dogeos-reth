@@ -2834,7 +2834,7 @@ dependencies = [
 [[package]]
 name = "dogeos-evm2"
 version = "0.1.0"
-source = "git+https://github.com/DogeOS69/dogeos-evm2?rev=0e4321f5feb5987b00d24a3f6f3c748556e38bf5#0e4321f5feb5987b00d24a3f6f3c748556e38bf5"
+source = "git+https://github.com/DogeOS69/dogeos-evm2?rev=a3780f1c4f16006d49695a84004b8c3289592854#a3780f1c4f16006d49695a84004b8c3289592854"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
