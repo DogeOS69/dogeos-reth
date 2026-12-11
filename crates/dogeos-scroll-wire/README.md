@@ -1,49 +1,48 @@
 # Scroll block admission
 
-Inbound `scroll/1` announcements have local resource limits. The wire format and signing digest
-are unchanged. The network builder supplies the same authorized signer used by the importer;
-development chains may leave that signer unset, as before.
+Before decoding a transaction body, `scroll/1` admission verifies the configured sequencer's
+header signature and compares the ordered transaction trie root over borrowed EIP-2718 slices
+with that signed header's transactions root. An untrusted relay cannot attach a different body
+to an authorized header. Legacy transactions commit their list encoding; typed transactions
+commit their type byte and payload without the surrounding RLP string. Trie construction streams
+the borrowed slices without allocating a transaction-sized list of references.
 
-Before reserving queue capacity, admission borrows the RLP framing, decodes a header of at most
-1 KiB, applies `DogeosConsensus` header validation, and verifies signature authority. Supported
-headers have empty extra data and no withdrawals, blob, beacon-root or requests fields. Bodies
-must have empty ommers and no withdrawals. The transaction body is not decoded at this stage.
+Admission reuses `DogeosConsensus::validate_header_shape`: supported headers have empty extra data
+and absent withdrawals, blob, beacon-root and requests fields. The small encoded header is capped
+at 1 KiB before decoding extra data. Bodies must contain empty ommers and absent withdrawals.
+The full consensus validator retains its timestamp, gas and parent checks; admission does not use
+the local clock, so clock skew cannot reject announcements or disconnect peers at this stage.
 
-Admission then walks the borrowed transaction RLP, including the inner lists of typed envelopes.
-It rejects nesting deeper than eight lists and computes a conservative decoded-allocation charge.
-The full body is decoded only after nonblocking reservation of every applicable count/byte limit.
+The signing digest and consensus rules are unchanged. Development chains may omit the authorized
+signer, as before; the production startup policy still requires it. Root matching on development
+chains binds the body to the header but does not authenticate a producer when no signer is set.
 
-| Limit | Default |
-| --- | ---: |
-| One block's decoded-allocation charge | 64 MiB |
-| Global queued/decoding charge | 256 MiB (four maximum-size blocks) |
-| Global queued/decoding block count | 32 |
-| One peer's queued/decoding charge | 64 MiB |
-| One peer's queued/decoding block count | 4 |
-| Encoded announcement | 16 MiB (transport ceiling) |
+Only authenticated bodies enter the global queue of 32 blocks. There is no decoded-size heuristic,
+byte semaphore, per-peer quota or reconnect-budget registry. Gas-limit-full access lists and
+EIP-7702 authorization lists use the same admission rule as other blocks.
 
-The charge is `sizeof(QueuedBlock) + 2 * encoded_length + 4 * sizeof(Transaction) * tx_count
-+ 4 * max(sizeof(Header), sizeof(Transaction)) * rlp_node_count`. The two encoded lengths allow
-for copied byte inputs and the temporary encoding used to hash an L1-message transaction. Each
-nested RLP item is charged at four times the largest element size, covering the decoder's minimum
-vector capacity, spare capacity, simultaneous old/new buffers during growth, and allocation
-overhead. Compile-time assertions check access-list, storage-key and authorization element sizes.
-Checked arithmetic and the 64 MiB ceiling apply during the walk. This intentionally overestimates
-retention; it is not a measurement of process RSS.
+A full queue applies nonblocking backpressure. Each connection retains at most one authenticated
+encoded announcement, registers a capacity waker and stops reading more inbound frames until a
+slot is available. Full decoding begins only after the slot is reserved. Queue saturation does
+not discard that retained block. A debug event records the reason, peer, block number and hash
+once per retained announcement, rather than on every capacity poll. Malformed or unauthorized
+announcements are rejected with a reason. Network polls process at most 16 frames before yielding.
 
-The limit comfortably admits the usual 120 KiB transaction-input budget and hundreds of ordinary
-transactions. A sufficiently dense or unusually large block can exceed this local limit even if
-its header is signed. These are gossip admission limits, not new consensus rules.
+Application retention is at most 32 decoded queued blocks, one consumed block in the sequential
+importer, and one encoded pending announcement per live connection. The existing transport caps
+encoded announcements at 16 MiB and has its own ingress budgets. Existing transport overflow,
+connection shutdown, Engine payload and execution buffers are outside this queue's guarantee;
+this is not a total-process memory bound or a reliable wire-delivery protocol.
 
-Overflow drops the announcement without waiting or disconnecting the peer. Decode failure,
-queue disposal and consumption release all reservations. Queued blocks retain their peer budget
-across reconnects, so reconnecting with the same peer identity cannot reset an outstanding quota.
-The network poll processes at most 16 inbound frames before yielding.
+Connection establishment and closure update current shared state synchronously, independent of
+block consumption, without retaining control-event history. A late close cannot remove a newer
+connection for the same peer.
 
-The global charge covers queued blocks and blocks currently decoding. The sequential importer
-may additionally hold one consumed block with a charge of at most 64 MiB. Existing transport,
-Engine payload and execution buffers remain outside this application queue budget.
+## Workspace API migration
 
-Connection establishment and closure update a shared current-connection registry synchronously.
-They do not use the block queue or accumulate an event history. A late close cannot remove a newer
-connection for the same peer. Expired peer-budget metadata is removed as connections change.
+`ScrollWireProtocolHandler::new` returns `ScrollWireEvents` for `ScrollWireManager::new`.
+`ScrollWireManager` implements `Stream`: use `StreamExt::next`, and handle `None` on closure.
+`ScrollWireEvent` is now a received-block struct constructed with `new`; the dead connection-event
+variant and constructor are removed. `connected_peers()` returns a snapshot of owned `PeerId`
+values instead of borrowed references. The only queue-limit export is `MAX_QUEUED_BLOCKS`.
+These source API changes affect unpublished workspace crates; the wire format is unchanged.

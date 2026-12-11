@@ -11,7 +11,7 @@ publish = false
 alloy-primitives = { workspace = true, features = ["std"] }
 alloy-rlp = { workspace = true, features = ["derive"] }
 alloy-consensus.workspace = true
-alloy-eips.workspace = true
+alloy-trie.workspace = true
 dogeos-reth-consensus.workspace = true
 dogeos-reth-primitives = { workspace = true, features = ["std"] }
 futures.workspace = true
@@ -23,7 +23,9 @@ reth-primitives-traits = { workspace = true, features = ["std"] }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-stream.workspace = true
+tokio-util.workspace = true
 tracing.workspace = true
 
 [dev-dependencies]
+alloy-eips.workspace = true
 dogeos-protocol-types.workspace = true

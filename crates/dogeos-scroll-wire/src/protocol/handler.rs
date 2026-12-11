@@ -1,6 +1,6 @@
 use crate::{
     ScrollWireConfig, ScrollWireEvents,
-    admission::{Admission, Limits, PeerBudget},
+    admission::{Admission, MAX_QUEUED_BLOCKS},
     connection::ScrollConnectionHandler,
     connections::{Connections, PeerConnection},
 };
@@ -20,8 +20,7 @@ impl ScrollWireProtocolState {
         peer_id: PeerId,
         outbound: mpsc::UnboundedSender<super::ScrollMessage>,
     ) -> PeerConnection {
-        self.connections
-            .register(peer_id, outbound, || PeerBudget::new(self.admission.limits))
+        self.connections.register(peer_id, outbound)
     }
 }
 
@@ -33,7 +32,7 @@ pub struct ScrollWireProtocolHandler {
 
 impl ScrollWireProtocolHandler {
     pub fn new(config: ScrollWireConfig) -> (Self, ScrollWireEvents) {
-        let (admission, blocks) = Admission::channel(config, Limits::default());
+        let (admission, blocks) = Admission::channel(config, MAX_QUEUED_BLOCKS);
         let connections = Connections::default();
         (
             Self {
