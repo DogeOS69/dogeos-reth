@@ -1,6 +1,6 @@
 use crate::{
     ScrollRpcTransaction, ScrollTransactionReceipt, ScrollTransactionRequest,
-    transaction::{BLOB_REQUEST_UNSUPPORTED, FRAME_REQUEST_UNSUPPORTED},
+    transaction::BLOB_REQUEST_UNSUPPORTED,
 };
 use alloc::{vec, vec::Vec};
 use alloy_consensus::{TxType, error::ValueError};
@@ -145,7 +145,7 @@ impl NetworkTransactionBuilder<Scroll> for ScrollTransactionRequest {
     }
 
     fn can_build(&self) -> bool {
-        !self.is_frame_request() && self.as_ref().can_build()
+        !self.is_blob_request() && self.as_ref().can_build()
     }
 
     fn output_tx_type(&self) -> ScrollTxType {
@@ -153,8 +153,8 @@ impl NetworkTransactionBuilder<Scroll> for ScrollTransactionRequest {
     }
 
     fn output_tx_type_checked(&self) -> Option<ScrollTxType> {
-        // Unsupported blob and frame requests have no checked output type.
-        if self.is_blob_request() || self.is_frame_request() {
+        // Unsupported blob requests have no checked output type.
+        if self.is_blob_request() {
             return None;
         }
         self.as_ref().buildable_type().map(map_tx_type)
@@ -162,7 +162,7 @@ impl NetworkTransactionBuilder<Scroll> for ScrollTransactionRequest {
 
     fn prep_for_submission(&mut self) {
         // Preserve unsupported request fields so building still rejects them.
-        if self.is_blob_request() || self.is_frame_request() {
+        if self.is_blob_request() {
             return;
         }
         self.as_mut().prep_for_submission();
@@ -173,13 +173,6 @@ impl NetworkTransactionBuilder<Scroll> for ScrollTransactionRequest {
             return Err(TransactionBuilderError::custom(ValueError::new_static(
                 (),
                 BLOB_REQUEST_UNSUPPORTED,
-            ))
-            .into_unbuilt(self));
-        }
-        if self.is_frame_request() {
-            return Err(TransactionBuilderError::custom(ValueError::new_static(
-                (),
-                FRAME_REQUEST_UNSUPPORTED,
             ))
             .into_unbuilt(self));
         }
@@ -204,6 +197,15 @@ impl NetworkTransactionBuilder<Scroll> for ScrollTransactionRequest {
         self,
         wallet: &W,
     ) -> Result<ScrollTxEnvelope, TransactionBuilderError<Scroll>> {
+        if self.is_frame_request() {
+            return self
+                .build_unsigned()
+                .map(|tx| match tx {
+                    ScrollTypedTransaction::Eip8141(tx) => tx.into(),
+                    _ => unreachable!("frame request"),
+                })
+                .map_err(|error| error.error);
+        }
         Ok(wallet.sign_request(self).await?)
     }
 }
@@ -213,7 +215,8 @@ const fn map_tx_type(tx_type: TxType) -> ScrollTxType {
         TxType::Legacy => ScrollTxType::Legacy,
         TxType::Eip2930 => ScrollTxType::Eip2930,
         // Unsupported types have no checked output type and are rejected before building.
-        TxType::Eip1559 | TxType::Eip4844 | TxType::Eip8141 => ScrollTxType::Eip1559,
+        TxType::Eip1559 | TxType::Eip4844 => ScrollTxType::Eip1559,
+        TxType::Eip8141 => ScrollTxType::Eip8141,
         TxType::Eip7702 => ScrollTxType::Eip7702,
     }
 }
@@ -225,30 +228,19 @@ mod tests {
     use alloy_primitives::B256;
 
     #[test]
-    fn frame_requests_remain_disabled_until_kasei() {
-        let typed = eip1559_request().transaction_type(6);
-        let mut frames = eip1559_request();
-        frames.as_mut().frames = Some(Vec::new());
-        let mut nonce_keys = eip1559_request();
-        nonce_keys.as_mut().nonce_keys = Some(Vec::new());
-        let mut max_fee = eip1559_request();
-        max_fee.as_mut().max_fee = Some(U256::ONE);
-        let mut fees = eip1559_request();
-        fees.as_mut().eip8141_fees = Some(Default::default());
-
-        for mut request in [typed, frames, nonce_keys, max_fee, fees] {
-            let original = request.clone();
-            request.prep_for_submission();
-            assert_eq!(request, original);
-            assert_eq!(request.output_tx_type_checked(), None);
-            assert!(!request.can_build());
-            let error = request.clone().build_typed_tx().unwrap_err();
-            assert_eq!(error.to_string(), FRAME_REQUEST_UNSUPPORTED);
-            assert_eq!(error.into_value(), request);
-            let error = request.clone().build_unsigned().unwrap_err();
-            assert_eq!(error.error.to_string(), FRAME_REQUEST_UNSUPPORTED);
-            assert_eq!(error.request, request);
-        }
+    fn frame_requests_build_without_an_outer_signature() {
+        let payload = alloy_consensus::TxEip8141 {
+            chain_id: 20,
+            sender: Address::repeat_byte(0x42),
+            frames: vec![alloy_eips::eip8141::Frame::default()],
+            ..Default::default()
+        };
+        let request: ScrollTransactionRequest =
+            ScrollTypedTransaction::Eip8141(payload.clone()).into();
+        assert_eq!(request.output_tx_type(), ScrollTxType::Eip8141);
+        assert!(
+            matches!(request.build_typed_tx().unwrap(), ScrollTypedTransaction::Eip8141(tx) if tx == payload)
+        );
     }
 
     #[test]

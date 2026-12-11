@@ -279,7 +279,16 @@ where
     ) -> Result<ScrollTxResult, BlockExecutionError> {
         let (tx_env, recovered) = tx.into_parts();
         let tx = recovered.tx();
-        self.validate_transaction_gas_limit(tx.gas_limit())?;
+        let reservation = if let Some(frame) = tx.frame_transaction() {
+            evm2::ethereum::eip8141::FrameGas::calculate(frame, self.evm.inner().version())
+                .map_err(|error| {
+                    evm2::block::ethereum::execution::map_transaction_error(error, tx.trie_hash())
+                })?
+                .maximum
+        } else {
+            tx.gas_limit()
+        };
+        self.validate_transaction_gas_limit(reservation)?;
         if tx.is_eip4844() {
             return Err(evm2::block::ethereum::execution::map_transaction_error(
                 evm2::registry::HandlerError::UnsupportedTransactionType(tx.ty()),
@@ -637,6 +646,96 @@ mod tests {
         assert!(updates.lock().unwrap().is_empty());
         assert!(executor.receipts().is_empty());
         assert!(executor.into_state().state.is_empty());
+    }
+
+    #[test]
+    fn kasei_frame_block_receipt_reports_payer_da_and_execution_charge() {
+        use alloy_consensus::TxEip8141;
+        use alloy_eips::eip8141::{Frame, FrameLimits, FrameMode, TransactionFees};
+        use dogeos_evm2::l1block::{
+            L1_BASE_FEE_SLOT, L1_COMMIT_SCALAR_SLOT, L1_GAS_PRICE_ORACLE_ADDRESS,
+        };
+        use evm2::bytecode::Bytecode;
+        let sender = Address::repeat_byte(0xa0);
+        let payer = Address::repeat_byte(0xb0);
+        let beneficiary = Address::repeat_byte(0xc0);
+        let balance = U256::from(10_000_000);
+        let mut db = InMemoryDB::default();
+        for (address, scope, amount) in [(sender, 2, U256::ZERO), (payer, 1, balance)] {
+            db.insert_account_info(
+                &address,
+                AccountInfo::default()
+                    .with_balance(amount)
+                    .with_code(Bytecode::new_legacy(Bytes::from(vec![
+                        0x60, scope, 0x5f, 0x5f, 0xaa,
+                    ]))),
+            );
+        }
+        db.insert_account_storage(&L1_GAS_PRICE_ORACLE_ADDRESS, &L1_BASE_FEE_SLOT, &U256::ONE);
+        db.insert_account_storage(
+            &L1_GAS_PRICE_ORACLE_ADDRESS,
+            &L1_COMMIT_SCALAR_SLOT,
+            &TX_L1_FEE_PRECISION_U256,
+        );
+        let mut environment = env(DogeOSSpecId::KASEI);
+        environment.block_env.basefee = U256::ONE;
+        environment.block_env.beneficiary = beneficiary;
+        let mut executor = ScrollBlockExecutor::new(
+            ScrollEvmFactory.create_evm(db, environment),
+            ScrollBlockExecutionCtx::default(),
+            DOGEOS_MAINNET.clone(),
+            ScrollRethReceiptBuilder,
+        );
+        let frame = |address: Address, flags| Frame {
+            mode: FrameMode::Verify,
+            target: address.into(),
+            flags,
+            limits: FrameLimits {
+                execution: 50_000,
+                state: 0,
+            },
+            ..Default::default()
+        };
+        let tx: dogeos_reth_primitives::ScrollTransactionSigned = TxEip8141 {
+            chain_id: 1,
+            sender,
+            frames: vec![frame(sender, 2), frame(payer, 1)],
+            fees: TransactionFees {
+                max_fee: U256::from(1_000_000),
+                max_priority_fee_per_gas: U256::ONE,
+            },
+            ..Default::default()
+        }
+        .into();
+        executor
+            .execute_transaction(Recovered::new_unchecked(&tx, sender))
+            .unwrap();
+        let dogeos_reth_primitives::ScrollReceipt::Eip8141 { receipt, l1_fee } =
+            &executor.receipts()[0]
+        else {
+            panic!("expected frame receipt")
+        };
+        assert_eq!(receipt.payload().payer, payer);
+        assert_eq!(receipt.payload().frame_receipts.len(), 2);
+        assert!(*l1_fee > U256::ZERO);
+        let charge = U256::from(executor.gas_used) * U256::from(2) + *l1_fee;
+        assert_eq!(
+            executor.evm.account_info(&sender).unwrap().unwrap().balance,
+            U256::ZERO
+        );
+        assert_eq!(
+            executor.evm.account_info(&payer).unwrap().unwrap().balance,
+            balance - charge
+        );
+        assert_eq!(
+            executor
+                .evm
+                .account_info(&beneficiary)
+                .unwrap()
+                .unwrap()
+                .balance,
+            charge
+        );
     }
 
     #[test]
