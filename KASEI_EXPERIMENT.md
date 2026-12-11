@@ -7,7 +7,7 @@ work; upgrading these dependencies does not enable them.
 
 ## Checkouts and sources
 
-Use these three sibling checkouts:
+These branches form the experiment; only this node checkout is needed to build:
 
 | Directory | Branch | Baseline |
 | --- | --- | --- |
@@ -15,23 +15,23 @@ Use these three sibling checkouts:
 | `dogeos-evm2` | `codex/kasei-experiment` | DogeOS adapter `0af9c49f3ca5f9e591730e6aadc6b12368186692` |
 | `dogeos-reth` | `codex/kasei-experiment` | DogeOS node `59532f9005a68c184d772dcdbe16d6925f5cef76` |
 
-Validated local dependency commits: Reth `a7131c4bdddce8e54a633403a1c31c4fec3be349` and
-adapter `cfb0eee363ddb9431089b6ee86817f6e87e5fd8f`.
+Published dependency commits: Reth `1c35135572cb6799effb7b586b7c1320c9d70df6` and
+adapter `0e4321f5feb5987b00d24a3f6f3c748556e38bf5`.
 
 Reth starts directly on the upstream branch, with the DogeOS patch queue ported
-on top. Its [patch inventory](../reth/UPSTREAM_PATCHES.md) records retained hooks,
-rewind ordering, cancellation, dependency fixes and absorbed upstream patches.
+on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/1c35135572cb6799effb7b586b7c1320c9d70df6/UPSTREAM_PATCHES.md)
+records retained hooks, rewind ordering, cancellation, dependency fixes and absorbed
+upstream patches.
 
 The root Cargo patches match upstream's evm2, Alloy, EIPs and reth-core revisions.
-`scripts/verify-dependency-graph.sh` verifies those exact sources, one evm2 runtime,
-no REVM, and the expected sibling checkouts. The node also uses Reth's vendored
-JSON-RPC library, avoiding a second incompatible JSON-RPC type family.
+`scripts/verify-dependency-graph.sh` verifies those exact remote sources, one evm2
+runtime and no REVM. It rejects external local-path dependencies. The node also
+pins Reth's vendored JSON-RPC library to the same commit.
 
-This branch uses local relative Cargo paths. It is not a standalone release or
-CI checkout. Publish the patch branches and replace the local paths with immutable
-remote revisions before distribution. The earlier provenance and Phase-B reports
-in this repository describe the pre-experiment baseline, not this branch's source
-graph or verification results.
+All cross-repository Cargo dependencies use immutable Git revisions and the
+lockfile records their resolved sources. No sibling checkouts or local branch
+names are required. The earlier provenance and Phase-B reports in this repository
+describe the pre-experiment baseline, not this branch's source graph.
 
 ## Compatibility adaptations
 
@@ -65,14 +65,18 @@ Rust 1.100.0, macOS:
 - Source-provenance, frozen fixture and RocksDB durability source checks: passed.
 - DogeOS package formatting and `git diff --check`: passed.
 
+After replacing sibling paths with published Git revisions, the 307 workspace
+tests, source/fixture/durability checks and workspace formatting were rerun and
+passed. Metadata confirms no external local paths and no package-version drift;
+the provenance checker also rejects an injected external local dependency,
+an incorrect Reth revision and a duplicate evm2 package.
+
 The test run includes compact/JSON roundtrips, payload building, pool maintenance,
 witness recording, execution fee paths and disabled frame requests.
 Unused root Alloy patches, upstream CLI macro deprecations and the pre-existing
 spike crate's unused-dependency notices remain warnings.
 
-For formatting in this local layout, select the DogeOS workspace packages with
-`cargo fmt -p <package> ...`; `cargo fmt --all` also traverses the sibling Reth
-workspace, whose formatter requires its own pinned nightly toolchain.
+With Git dependencies, `cargo fmt --all -- --check` applies to this workspace.
 
 The historical upgrade-consistency harness has not been rerun for this branch.
 No live devnet, SBV/zkVM proving run or Kasei activation test is claimed here.
