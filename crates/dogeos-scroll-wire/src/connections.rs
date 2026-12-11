@@ -1,8 +1,8 @@
-use crate::{admission::PeerBudget, protocol::ScrollMessage};
+use crate::protocol::ScrollMessage;
 use reth_network_api::PeerId;
 use std::{
     collections::HashMap,
-    sync::{Arc, Mutex, Weak},
+    sync::{Arc, Mutex},
 };
 use tokio::sync::mpsc::UnboundedSender;
 
@@ -14,7 +14,6 @@ pub(crate) struct Connections(Arc<Mutex<Registry>>);
 #[derive(Debug, Default)]
 struct Registry {
     active: HashMap<PeerId, UnboundedSender<ScrollMessage>>,
-    budgets: HashMap<PeerId, Weak<PeerBudget>>,
 }
 
 impl Connections {
@@ -22,22 +21,11 @@ impl Connections {
         &self,
         peer_id: PeerId,
         outbound: UnboundedSender<ScrollMessage>,
-        new_budget: impl FnOnce() -> PeerBudget,
     ) -> PeerConnection {
         let mut registry = self.0.lock().expect("scroll-wire connections lock");
-        registry
-            .budgets
-            .retain(|_, budget| budget.strong_count() != 0);
-        let budget = registry
-            .budgets
-            .get(&peer_id)
-            .and_then(Weak::upgrade)
-            .unwrap_or_else(|| Arc::new(new_budget()));
-        registry.budgets.insert(peer_id, Arc::downgrade(&budget));
         registry.active.insert(peer_id, outbound.clone());
         PeerConnection {
             peer_id,
-            budget,
             outbound,
             connections: self.clone(),
         }
@@ -83,7 +71,6 @@ impl Connections {
 #[derive(Debug)]
 pub(crate) struct PeerConnection {
     pub(crate) peer_id: PeerId,
-    pub(crate) budget: Arc<PeerBudget>,
     outbound: UnboundedSender<ScrollMessage>,
     connections: Connections,
 }
@@ -103,46 +90,5 @@ impl Drop for PeerConnection {
         {
             registry.active.remove(&self.peer_id);
         }
-        registry
-            .budgets
-            .retain(|peer, budget| *peer != self.peer_id || budget.strong_count() > 1);
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::admission::Limits;
-
-    #[test]
-    fn connection_churn_under_saturation_keeps_only_current_control_state_and_live_budgets() {
-        let (config, message) = crate::admission::tests::signed_message();
-        let limits = Limits {
-            count: 1,
-            ..Limits::default()
-        };
-        let (admission, receiver) = crate::admission::Admission::channel(config, limits);
-        let connections = Connections::default();
-        let (outbound, _receiver) = tokio::sync::mpsc::unbounded_channel();
-        let first = connections.register(PeerId::random(), outbound, || PeerBudget::new(limits));
-        admission.receive(&first, &message).unwrap();
-        drop(first);
-        for _ in 0..64 {
-            let (outbound, _receiver) = tokio::sync::mpsc::unbounded_channel();
-            let peer = connections.register(PeerId::random(), outbound, || {
-                PeerBudget::new(Limits::default())
-            });
-            assert_eq!(connections.peers().count(), 1);
-            drop(peer);
-            let registry = connections.0.lock().unwrap();
-            assert!(registry.active.is_empty());
-            assert_eq!(registry.budgets.len(), 1); // Only the queued block retains a budget.
-            assert_eq!(receiver.len(), 1);
-        }
-        drop(receiver);
-        let (outbound, _receiver) = tokio::sync::mpsc::unbounded_channel();
-        let last = connections.register(PeerId::random(), outbound, || PeerBudget::new(limits));
-        drop(last);
-        assert!(connections.0.lock().unwrap().budgets.is_empty());
     }
 }

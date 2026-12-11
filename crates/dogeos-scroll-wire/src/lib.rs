@@ -9,10 +9,7 @@ mod manager;
 mod protocol;
 mod signature;
 
-pub use admission::{
-    MAX_DECODED_BLOCK_BYTES, MAX_PEER_QUEUED_BLOCK_BYTES, MAX_PEER_QUEUED_BLOCKS,
-    MAX_QUEUED_BLOCK_BYTES, MAX_QUEUED_BLOCKS,
-};
+pub use admission::MAX_QUEUED_BLOCKS;
 pub use config::ScrollWireConfig;
 pub use error::AnnounceBlockError;
 pub use manager::{LRU_CACHE_SIZE, ScrollWireEvents, ScrollWireManager};
