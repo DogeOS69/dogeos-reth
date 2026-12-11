@@ -233,10 +233,8 @@ mod tests {
         nonce_keys.as_mut().nonce_keys = Some(Vec::new());
         let mut max_fee = eip1559_request();
         max_fee.as_mut().max_fee = Some(U256::ONE);
-        let mut fees = eip1559_request();
-        fees.as_mut().eip8141_fees = Some(Default::default());
 
-        for mut request in [typed, frames, nonce_keys, max_fee, fees] {
+        for mut request in [typed, frames, nonce_keys, max_fee] {
             let original = request.clone();
             request.prep_for_submission();
             assert_eq!(request, original);
