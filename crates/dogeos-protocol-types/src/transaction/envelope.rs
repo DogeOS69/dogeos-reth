@@ -526,14 +526,14 @@ const L1_MESSAGE_SIGNATURE: Signature = Signature::new(U256::ZERO, U256::ZERO, f
 
 #[cfg(feature = "reth-codec")]
 impl Envelope for ScrollTxEnvelope {
-    fn signature(&self) -> &Signature {
-        match self {
+    fn signature(&self) -> Option<&Signature> {
+        Some(match self {
             Self::Legacy(tx) => tx.signature(),
             Self::Eip2930(tx) => tx.signature(),
             Self::Eip1559(tx) => tx.signature(),
             Self::Eip7702(tx) => tx.signature(),
             Self::L1Message(_) => &L1_MESSAGE_SIGNATURE,
-        }
+        })
     }
 
     fn tx_type(&self) -> Self::TxType {

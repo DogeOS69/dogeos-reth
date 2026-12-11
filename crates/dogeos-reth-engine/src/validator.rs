@@ -12,16 +12,6 @@ use reth_payload_primitives::{
 };
 use reth_primitives_traits::{Block, SealedBlock};
 
-#[derive(Debug)]
-struct UnsupportedInclusionList;
-
-impl core::fmt::Display for UnsupportedInclusionList {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.write_str("inclusion lists are not supported by DogeOS")
-    }
-}
-impl core::error::Error for UnsupportedInclusionList {}
-
 /// Post-Feynman Engine API validator for DogeOS.
 #[derive(Debug, Clone)]
 pub struct DogeosEngineValidator<ChainSpec> {
@@ -70,10 +60,10 @@ fn validate_dogeos_fields<Payload: reth_payload_primitives::ExecutionPayload>(
     kind: MessageValidationKind,
 ) -> Result<(), EngineObjectValidationError> {
     if payload_or_attrs.block_access_list().is_some() {
-        return Err(kind.to_error(VersionSpecificValidationError::HasBlockAccessListPreAmsterdam));
+        return Err(kind.to_error(VersionSpecificValidationError::BlockAccessListNotSupported));
     }
     if payload_or_attrs.slot_number().is_some() {
-        return Err(kind.to_error(VersionSpecificValidationError::HasSlotNumberPreAmsterdam));
+        return Err(kind.to_error(VersionSpecificValidationError::SlotNumberNotSupported));
     }
     if payload_or_attrs.parent_beacon_block_root().is_some() {
         return Err(kind
@@ -94,16 +84,13 @@ where
     fn convert_payload_to_block(
         &self,
         payload: ExecutionData,
-    ) -> Result<SealedBlock<Self::Block>, NewPayloadError> {
+    ) -> Result<Arc<SealedBlock<Self::Block>>, NewPayloadError> {
         // Keep the direct conversion boundary closed as well as the Engine validation path.
         if payload.payload.block_access_list().is_some() || payload.payload.slot_number().is_some()
         {
             return Err(NewPayloadError::other(
-                VersionSpecificValidationError::HasBlockAccessListPreAmsterdam,
+                VersionSpecificValidationError::BlockAccessListNotSupported,
             ));
-        }
-        if payload.sidecar.inclusion_list_transactions().is_some() {
-            return Err(NewPayloadError::other(UnsupportedInclusionList));
         }
         let expected_hash = payload.payload.block_hash();
         let ExecutionData { payload, sidecar } = payload;
@@ -114,7 +101,7 @@ where
         block.header.difficulty = U256::ONE;
         let block_hash = block.hash_slow();
         if block_hash == expected_hash {
-            return Ok(block.seal_unchecked(block_hash));
+            return Ok(Arc::new(block.seal_unchecked(block_hash)));
         }
 
         Err(PayloadError::BlockHash {
@@ -176,23 +163,6 @@ mod tests {
             );
         }
         assert!(validator.convert_payload_to_block(payload).is_err());
-
-        // A sidecar extension must not be silently consumed even on a V1 payload.
-        let payload = ExecutionData {
-            payload: ExecutionPayload::V1(
-                alloy_rpc_types_engine::ExecutionPayloadV1::from_block_unchecked(
-                    B256::ZERO,
-                    &DogeosBlock::default(),
-                ),
-            ),
-            sidecar: ExecutionPayloadSidecar::none().with_inclusion_list(vec![Bytes::new()]),
-        };
-        let error = validator.convert_payload_to_block(payload).unwrap_err();
-        assert!(
-            error
-                .to_string()
-                .contains("inclusion lists are not supported")
-        );
 
         // Slot-number attributes used to be ignored as unknown JSON fields. They remain ignored
         // and cannot enter a built header or affect the legacy payload-ID domain.
