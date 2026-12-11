@@ -12,44 +12,44 @@ repository = "https://github.com/DogeOS69/dogeos-reth"
 [workspace.dependencies]
 # Kasei: published DogeOS patch queue on upstream hegota-devnet-0.
 # Full immutable revisions are checked by scripts/verify-dependency-graph.sh.
-reth-ethereum = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-ethereum-cli = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-cli = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-node-builder = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-node-types = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-chainspec = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-chain-state = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-consensus = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-consensus-common = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-ethereum-forks = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-network-peers = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-network = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-network-api = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-eth-wire = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-trie-common = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-evm = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-execution-types = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-engine-primitives = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-engine-local = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-payload-primitives = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-storage-api = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-tasks = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-basic-payload-builder = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-errors = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-execution-cache = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-payload-builder-primitives = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-provider = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-db = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-db-api = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-db-common = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-rpc-convert = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-rpc = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-rpc-builder = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-rpc-eth-api = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-rpc-eth-types = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
+reth-ethereum = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-ethereum-cli = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-cli = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-node-builder = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-node-types = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-chainspec = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-chain-state = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-consensus = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-consensus-common = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-ethereum-forks = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-network-peers = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-network = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-network-api = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-eth-wire = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-trie-common = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-evm = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-execution-types = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-engine-primitives = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-engine-local = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-payload-primitives = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-storage-api = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-tasks = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-basic-payload-builder = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-errors = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-execution-cache = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-payload-builder-primitives = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-provider = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-db = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-db-api = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-db-common = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-rpc-convert = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-rpc = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-rpc-builder = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-rpc-eth-api = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-rpc-eth-types = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
 reth-rpc-traits = { version = "=0.9.0", default-features = false }
-reth-storage-errors = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
-reth-transaction-pool = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", default-features = false }
+reth-storage-errors = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
+reth-transaction-pool = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", default-features = false }
 
 # Match the upstream Hegota dependency family.
 alloy-consensus = { version = "=2.8.0", default-features = false }
@@ -70,7 +70,7 @@ alloy-rlp = { version = "0.3.16", default-features = false, features = ["core-ne
 alloy-serde = { version = "=2.8.0", default-features = false }
 alloy-transport = { version = "=2.8.0", default-features = false }
 alloy-transport-http = { version = "=2.8.0", default-features = false }
-jsonrpsee = { git = "https://github.com/DogeOS69/reth", rev = "1c35135572cb6799effb7b586b7c1320c9d70df6", features = ["server"] }
+jsonrpsee = { git = "https://github.com/DogeOS69/reth", rev = "3352afa1363abf3bb4e641d6840a1fa68315bb03", features = ["server"] }
 
 # Shared utility dependencies used by DogeOS-owned protocol crates.
 auto_impl = "1"
@@ -120,47 +120,47 @@ dogeos-rpc-types = { path = "crates/dogeos-rpc-types", default-features = false 
 dogeos-scroll-wire = { path = "crates/dogeos-scroll-wire", default-features = false }
 
 # DogeOS execution rules are supplied by the guarded evm2 adapter.
-dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "a3780f1c4f16006d49695a84004b8c3289592854", default-features = false, features = ["reth"] }
-evm2 = { git = "https://github.com/Rimeeeeee/evm2", rev = "9678cbdf55c18aad0b7bee902043e511ba789cd6", default-features = false }
+dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "ea6f140262162611c4542543e83e2c2dff4e5ef1", default-features = false, features = ["reth"] }
+evm2 = { git = "https://github.com/Rimeeeeee/evm2", rev = "53b89f1a705544c4143e4a91a91959cf59afaeae", default-features = false }
 
 [patch.crates-io]
 # reth-core
-reth-codecs = { git = "https://github.com/Rimeeeeee/reth-core", rev = "306c376a3aff2a290eb6e2b3ee982fcf398667bb" }
-reth-codecs-derive = { git = "https://github.com/Rimeeeeee/reth-core", rev = "306c376a3aff2a290eb6e2b3ee982fcf398667bb" }
-reth-primitives-traits = { git = "https://github.com/Rimeeeeee/reth-core", rev = "306c376a3aff2a290eb6e2b3ee982fcf398667bb" }
-reth-rpc-traits = { git = "https://github.com/Rimeeeeee/reth-core", rev = "306c376a3aff2a290eb6e2b3ee982fcf398667bb" }
-reth-zstd-compressors = { git = "https://github.com/Rimeeeeee/reth-core", rev = "306c376a3aff2a290eb6e2b3ee982fcf398667bb" }
+reth-codecs = { git = "https://github.com/Rimeeeeee/reth-core", rev = "abe5abcb3364dea52f16407ae1bcb6aa09c86db4" }
+reth-codecs-derive = { git = "https://github.com/Rimeeeeee/reth-core", rev = "abe5abcb3364dea52f16407ae1bcb6aa09c86db4" }
+reth-primitives-traits = { git = "https://github.com/Rimeeeeee/reth-core", rev = "abe5abcb3364dea52f16407ae1bcb6aa09c86db4" }
+reth-rpc-traits = { git = "https://github.com/Rimeeeeee/reth-core", rev = "abe5abcb3364dea52f16407ae1bcb6aa09c86db4" }
+reth-zstd-compressors = { git = "https://github.com/Rimeeeeee/reth-core", rev = "abe5abcb3364dea52f16407ae1bcb6aa09c86db4" }
 
-alloy-consensus = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-consensus-any = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-contract = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-eip7928 = { git = "https://github.com/Rimeeeeee/eips", rev = "9e16adc80c86fb941b5ac51bbbcda50901e6e31a" }
-alloy-eip8141 = { git = "https://github.com/Rimeeeeee/eips", rev = "9e16adc80c86fb941b5ac51bbbcda50901e6e31a" }
-alloy-eips = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-genesis = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-json-rpc = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-network = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-network-primitives = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-node-bindings = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-provider = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-pubsub = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-client = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-admin = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-anvil = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-any = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-beacon = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-debug = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-engine = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-eth = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-mev = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-trace = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-rpc-types-txpool = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-serde = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-signer = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-signer-local = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-transport = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-transport-http = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-transport-ipc = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-transport-ws = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
-alloy-tx-macros = { git = "https://github.com/Rimeeeeee/alloy", rev = "d63a3aaa21c33ae488f09e56641bc4303be43110" }
+alloy-consensus = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-consensus-any = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-contract = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-eip7928 = { git = "https://github.com/Rimeeeeee/eips", rev = "2e741f0c8a9e78473ae01a1202a81015f1ccd118" }
+alloy-eip8141 = { git = "https://github.com/Rimeeeeee/eips", rev = "2e741f0c8a9e78473ae01a1202a81015f1ccd118" }
+alloy-eips = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-genesis = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-json-rpc = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-network = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-network-primitives = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-node-bindings = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-provider = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-pubsub = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-client = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-admin = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-anvil = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-any = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-beacon = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-debug = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-engine = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-eth = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-mev = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-trace = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-rpc-types-txpool = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-serde = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-signer = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-signer-local = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-transport = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-transport-http = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-transport-ipc = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-transport-ws = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
+alloy-tx-macros = { git = "https://github.com/Rimeeeeee/alloy", rev = "281dba09cd029b893ef6929a0e842a3df2cc232a" }
