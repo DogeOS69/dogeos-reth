@@ -110,7 +110,7 @@ dependencies = [
 [[package]]
 name = "alloy-consensus"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -137,7 +137,7 @@ dependencies = [
 [[package]]
 name = "alloy-consensus-any"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -214,7 +214,7 @@ dependencies = [
 [[package]]
 name = "alloy-eip7928"
 version = "0.4.13"
-source = "git+https://github.com/Rimeeeeee/eips?rev=dc2aebc693a67edd80999ce21ef22b5667625330#dc2aebc693a67edd80999ce21ef22b5667625330"
+source = "git+https://github.com/Rimeeeeee/eips?rev=2e741f0c8a9e78473ae01a1202a81015f1ccd118#2e741f0c8a9e78473ae01a1202a81015f1ccd118"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -228,7 +228,7 @@ dependencies = [
 [[package]]
 name = "alloy-eip8141"
 version = "0.2.0"
-source = "git+https://github.com/Rimeeeeee/eips?rev=dc2aebc693a67edd80999ce21ef22b5667625330#dc2aebc693a67edd80999ce21ef22b5667625330"
+source = "git+https://github.com/Rimeeeeee/eips?rev=2e741f0c8a9e78473ae01a1202a81015f1ccd118#2e741f0c8a9e78473ae01a1202a81015f1ccd118"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -241,7 +241,7 @@ dependencies = [
 [[package]]
 name = "alloy-eips"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-eip2124",
  "alloy-eip2930",
@@ -268,7 +268,7 @@ dependencies = [
 [[package]]
 name = "alloy-genesis"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -308,7 +308,7 @@ dependencies = [
 [[package]]
 name = "alloy-json-rpc"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
@@ -322,7 +322,7 @@ dependencies = [
 [[package]]
 name = "alloy-network"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-consensus-any",
@@ -347,7 +347,7 @@ dependencies = [
 [[package]]
 name = "alloy-network-primitives"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -391,7 +391,7 @@ dependencies = [
 [[package]]
 name = "alloy-provider"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-chains",
  "alloy-consensus",
@@ -435,7 +435,7 @@ dependencies = [
 [[package]]
 name = "alloy-pubsub"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-json-rpc",
  "alloy-primitives",
@@ -478,7 +478,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-client"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-json-rpc",
  "alloy-primitives",
@@ -503,7 +503,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "alloy-rpc-types-engine",
@@ -515,7 +515,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-admin"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-genesis",
  "alloy-primitives",
@@ -526,7 +526,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-anvil"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "alloy-rpc-types-eth",
@@ -537,7 +537,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-any"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus-any",
  "alloy-network-primitives",
@@ -551,7 +551,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-beacon"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -570,7 +570,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-debug"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -582,7 +582,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-engine"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -601,7 +601,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-eth"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-consensus-any",
@@ -623,7 +623,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-mev"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -637,7 +637,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-trace"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "alloy-rpc-types-eth",
@@ -650,7 +650,7 @@ dependencies = [
 [[package]]
 name = "alloy-rpc-types-txpool"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "alloy-rpc-types-eth",
@@ -661,7 +661,7 @@ dependencies = [
 [[package]]
 name = "alloy-serde"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "arbitrary",
@@ -672,7 +672,7 @@ dependencies = [
 [[package]]
 name = "alloy-signer"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-primitives",
  "async-trait",
@@ -686,7 +686,7 @@ dependencies = [
 [[package]]
 name = "alloy-signer-local"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-consensus",
  "alloy-network",
@@ -774,7 +774,7 @@ dependencies = [
 [[package]]
 name = "alloy-transport"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-json-rpc",
  "auto_impl",
@@ -797,7 +797,7 @@ dependencies = [
 [[package]]
 name = "alloy-transport-http"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-json-rpc",
  "alloy-transport",
@@ -812,7 +812,7 @@ dependencies = [
 [[package]]
 name = "alloy-transport-ipc"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-json-rpc",
  "alloy-pubsub",
@@ -832,7 +832,7 @@ dependencies = [
 [[package]]
 name = "alloy-transport-ws"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "alloy-pubsub",
  "alloy-transport",
@@ -871,7 +871,7 @@ dependencies = [
 [[package]]
 name = "alloy-tx-macros"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 dependencies = [
  "darling 0.24.1",
  "proc-macro2",
@@ -2810,7 +2810,7 @@ dependencies = [
 [[package]]
 name = "dogeos-evm2"
 version = "0.1.0"
-source = "git+https://github.com/DogeOS69/dogeos-evm2?rev=eb85176bb99d2d21cfe814c52f89dccc048f07bb#eb85176bb99d2d21cfe814c52f89dccc048f07bb"
+source = "git+https://github.com/DogeOS69/dogeos-evm2?rev=8fc1273df11ed5ad07db374cb12c836f0523715e#8fc1273df11ed5ad07db374cb12c836f0523715e"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -2924,6 +2924,7 @@ dependencies = [
  "encoder-standard",
  "evm2",
  "eyre",
+ "k256 0.14.0",
  "reth-chainspec",
  "reth-evm",
  "reth-execution-types",
@@ -3421,7 +3422,7 @@ dependencies = [
 [[package]]
 name = "evm2"
 version = "1.0.0"
-source = "git+https://github.com/Rimeeeeee/evm2?rev=1c76123722fde87aaa2060f9be59cda2a6b26778#1c76123722fde87aaa2060f9be59cda2a6b26778"
+source = "git+https://github.com/DogeOS69/evm2?rev=4fa62521c8b6ad47818f9656a94356303bbf62a4#4fa62521c8b6ad47818f9656a94356303bbf62a4"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -3462,7 +3463,7 @@ dependencies = [
 [[package]]
 name = "evm2-inspectors"
 version = "1.0.0"
-source = "git+https://github.com/Rimeeeeee/evm2?rev=1c76123722fde87aaa2060f9be59cda2a6b26778#1c76123722fde87aaa2060f9be59cda2a6b26778"
+source = "git+https://github.com/DogeOS69/evm2?rev=4fa62521c8b6ad47818f9656a94356303bbf62a4#4fa62521c8b6ad47818f9656a94356303bbf62a4"
 dependencies = [
  "alloy-consensus",
  "alloy-eip2930",
@@ -3484,7 +3485,7 @@ dependencies = [
 [[package]]
 name = "evm2-macros"
 version = "1.0.0"
-source = "git+https://github.com/Rimeeeeee/evm2?rev=1c76123722fde87aaa2060f9be59cda2a6b26778#1c76123722fde87aaa2060f9be59cda2a6b26778"
+source = "git+https://github.com/DogeOS69/evm2?rev=4fa62521c8b6ad47818f9656a94356303bbf62a4#4fa62521c8b6ad47818f9656a94356303bbf62a4"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -4708,7 +4709,7 @@ dependencies = [
 [[package]]
 name = "jsonrpsee"
 version = "0.26.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "jsonrpsee-core",
  "jsonrpsee-proc-macros",
@@ -4721,7 +4722,7 @@ dependencies = [
 [[package]]
 name = "jsonrpsee-core"
 version = "0.26.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "bytes",
  "futures-util",
@@ -4744,7 +4745,7 @@ dependencies = [
 [[package]]
 name = "jsonrpsee-proc-macros"
 version = "0.26.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "proc-macro-crate",
  "proc-macro2",
@@ -4755,7 +4756,7 @@ dependencies = [
 [[package]]
 name = "jsonrpsee-server"
 version = "0.26.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "futures-util",
  "http",
@@ -4781,7 +4782,7 @@ dependencies = [
 [[package]]
 name = "jsonrpsee-types"
 version = "0.26.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "serde",
  "serde_json",
@@ -6620,7 +6621,7 @@ checksum = "1e061d1b48cb8d38042de4ae0a7a6401009d6143dc80d2e2d6f31f0bdd6470c7"
 [[package]]
 name = "reth-basic-payload-builder"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -6648,7 +6649,7 @@ dependencies = [
 [[package]]
 name = "reth-chain-state"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -6678,7 +6679,7 @@ dependencies = [
 [[package]]
 name = "reth-chainspec"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-chains",
  "alloy-consensus",
@@ -6697,7 +6698,7 @@ dependencies = [
 [[package]]
 name = "reth-cli"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-genesis",
  "clap",
@@ -6710,7 +6711,7 @@ dependencies = [
 [[package]]
 name = "reth-cli-commands"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-chains",
  "alloy-consensus",
@@ -6790,7 +6791,7 @@ dependencies = [
 [[package]]
 name = "reth-cli-runner"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "reth-concurrency",
  "reth-tasks",
@@ -6801,7 +6802,7 @@ dependencies = [
 [[package]]
 name = "reth-cli-util"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -6818,7 +6819,7 @@ dependencies = [
 [[package]]
 name = "reth-codecs"
 version = "0.9.0"
-source = "git+https://github.com/Rimeeeeee/reth-core?rev=23a529dc3011ace06986637e871aadf5a33b1f95#23a529dc3011ace06986637e871aadf5a33b1f95"
+source = "git+https://github.com/Rimeeeeee/reth-core?rev=1d3b710dd0b116784d08ac50c9a4f04088ce1ae7#1d3b710dd0b116784d08ac50c9a4f04088ce1ae7"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -6838,7 +6839,7 @@ dependencies = [
 [[package]]
 name = "reth-codecs-derive"
 version = "0.9.0"
-source = "git+https://github.com/Rimeeeeee/reth-core?rev=23a529dc3011ace06986637e871aadf5a33b1f95#23a529dc3011ace06986637e871aadf5a33b1f95"
+source = "git+https://github.com/Rimeeeeee/reth-core?rev=1d3b710dd0b116784d08ac50c9a4f04088ce1ae7#1d3b710dd0b116784d08ac50c9a4f04088ce1ae7"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6848,7 +6849,7 @@ dependencies = [
 [[package]]
 name = "reth-concurrency"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "crossbeam-channel",
  "dashmap",
@@ -6868,7 +6869,7 @@ dependencies = [
 [[package]]
 name = "reth-concurrency-macros"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -6878,7 +6879,7 @@ dependencies = [
 [[package]]
 name = "reth-config"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "eyre",
  "jiff",
@@ -6895,7 +6896,7 @@ dependencies = [
 [[package]]
 name = "reth-consensus"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -6909,7 +6910,7 @@ dependencies = [
 [[package]]
 name = "reth-consensus-common"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -6922,7 +6923,7 @@ dependencies = [
 [[package]]
 name = "reth-consensus-debug-client"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -6947,7 +6948,7 @@ dependencies = [
 [[package]]
 name = "reth-db"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "derive_more",
@@ -6974,7 +6975,7 @@ dependencies = [
 [[package]]
 name = "reth-db-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7003,7 +7004,7 @@ dependencies = [
 [[package]]
 name = "reth-db-common"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-genesis",
@@ -7033,7 +7034,7 @@ dependencies = [
 [[package]]
 name = "reth-db-models"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -7048,7 +7049,7 @@ dependencies = [
 [[package]]
 name = "reth-discv4"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -7074,7 +7075,7 @@ dependencies = [
 [[package]]
 name = "reth-discv5"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -7101,7 +7102,7 @@ dependencies = [
 [[package]]
 name = "reth-dns-discovery"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "data-encoding",
@@ -7125,7 +7126,7 @@ dependencies = [
 [[package]]
 name = "reth-downloaders"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7158,7 +7159,7 @@ dependencies = [
 [[package]]
 name = "reth-ecies"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "aes",
  "alloy-primitives",
@@ -7183,7 +7184,7 @@ dependencies = [
 [[package]]
 name = "reth-engine-local"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -7206,7 +7207,7 @@ dependencies = [
 [[package]]
 name = "reth-engine-primitives"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7234,7 +7235,7 @@ dependencies = [
 [[package]]
 name = "reth-engine-tree"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -7281,7 +7282,7 @@ dependencies = [
 [[package]]
 name = "reth-engine-util"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -7309,7 +7310,7 @@ dependencies = [
 [[package]]
 name = "reth-era"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7327,7 +7328,7 @@ dependencies = [
 [[package]]
 name = "reth-era-downloader"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "bytes",
@@ -7343,7 +7344,7 @@ dependencies = [
 [[package]]
 name = "reth-era-utils"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -7367,7 +7368,7 @@ dependencies = [
 [[package]]
 name = "reth-errors"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "reth-consensus",
  "reth-execution-errors",
@@ -7378,7 +7379,7 @@ dependencies = [
 [[package]]
 name = "reth-eth-wire"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-chains",
  "alloy-primitives",
@@ -7407,7 +7408,7 @@ dependencies = [
 [[package]]
 name = "reth-eth-wire-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-chains",
  "alloy-consensus",
@@ -7430,7 +7431,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "reth-chainspec",
  "reth-ethereum-primitives",
@@ -7440,7 +7441,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum-cli"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "clap",
  "eyre",
@@ -7463,7 +7464,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum-consensus"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7479,7 +7480,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum-engine-primitives"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -7495,7 +7496,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum-forks"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eip2124",
  "alloy-hardforks",
@@ -7508,7 +7509,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum-payload-builder"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7537,7 +7538,7 @@ dependencies = [
 [[package]]
 name = "reth-ethereum-primitives"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7553,7 +7554,7 @@ dependencies = [
 [[package]]
 name = "reth-etl"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "reth-concurrency",
  "reth-db-api",
@@ -7563,7 +7564,7 @@ dependencies = [
 [[package]]
 name = "reth-evm"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -7590,7 +7591,7 @@ dependencies = [
 [[package]]
 name = "reth-evm-ethereum"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -7611,7 +7612,7 @@ dependencies = [
 [[package]]
 name = "reth-execution-cache"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "fixed-cache",
@@ -7629,7 +7630,7 @@ dependencies = [
 [[package]]
 name = "reth-execution-errors"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -7642,7 +7643,7 @@ dependencies = [
 [[package]]
 name = "reth-execution-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -7661,7 +7662,7 @@ dependencies = [
 [[package]]
 name = "reth-exex"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7697,7 +7698,7 @@ dependencies = [
 [[package]]
 name = "reth-exex-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -7711,7 +7712,7 @@ dependencies = [
 [[package]]
 name = "reth-fs-util"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "serde",
  "serde_json",
@@ -7721,7 +7722,7 @@ dependencies = [
 [[package]]
 name = "reth-invalid-block-hooks"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7749,7 +7750,7 @@ dependencies = [
 [[package]]
 name = "reth-ipc"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "bytes",
  "futures",
@@ -7768,7 +7769,7 @@ dependencies = [
 [[package]]
 name = "reth-libmdbx"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "bitflags",
  "byteorder",
@@ -7784,7 +7785,7 @@ dependencies = [
 [[package]]
 name = "reth-lru"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "hashbrown 0.17.1",
@@ -7793,7 +7794,7 @@ dependencies = [
 [[package]]
 name = "reth-mdbx-sys"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "bindgen",
  "cc",
@@ -7803,7 +7804,7 @@ dependencies = [
 [[package]]
 name = "reth-metrics"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "futures",
  "libc",
@@ -7817,7 +7818,7 @@ dependencies = [
 [[package]]
 name = "reth-net-banlist"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "ipnet",
@@ -7827,7 +7828,7 @@ dependencies = [
 [[package]]
 name = "reth-net-nat"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "futures-util",
  "if-addrs",
@@ -7842,7 +7843,7 @@ dependencies = [
 [[package]]
 name = "reth-network"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -7900,7 +7901,7 @@ dependencies = [
 [[package]]
 name = "reth-network-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -7924,7 +7925,7 @@ dependencies = [
 [[package]]
 name = "reth-network-p2p"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -7949,7 +7950,7 @@ dependencies = [
 [[package]]
 name = "reth-network-peers"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "alloy-rlp",
@@ -7964,7 +7965,7 @@ dependencies = [
 [[package]]
 name = "reth-network-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eip2124",
  "jiff",
@@ -7979,7 +7980,7 @@ dependencies = [
 [[package]]
 name = "reth-nippy-jar"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "anyhow",
  "bincode",
@@ -7997,7 +7998,7 @@ dependencies = [
 [[package]]
 name = "reth-node-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-rpc-types-engine",
  "eyre",
@@ -8021,7 +8022,7 @@ dependencies = [
 [[package]]
 name = "reth-node-builder"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8091,7 +8092,7 @@ dependencies = [
 [[package]]
 name = "reth-node-core"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8143,7 +8144,7 @@ dependencies = [
 [[package]]
 name = "reth-node-ethereum"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8201,7 +8202,7 @@ dependencies = [
 [[package]]
 name = "reth-node-ethstats"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -8226,7 +8227,7 @@ dependencies = [
 [[package]]
 name = "reth-node-events"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8251,7 +8252,7 @@ dependencies = [
 [[package]]
 name = "reth-node-metrics"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "bytes",
  "eyre",
@@ -8277,7 +8278,7 @@ dependencies = [
 [[package]]
 name = "reth-node-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "reth-chainspec",
  "reth-db-api",
@@ -8289,7 +8290,7 @@ dependencies = [
 [[package]]
 name = "reth-payload-builder"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -8314,7 +8315,7 @@ dependencies = [
 [[package]]
 name = "reth-payload-builder-primitives"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "pin-project",
  "reth-payload-primitives",
@@ -8326,7 +8327,7 @@ dependencies = [
 [[package]]
 name = "reth-payload-primitives"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8349,7 +8350,7 @@ dependencies = [
 [[package]]
 name = "reth-payload-validator"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-rpc-types-engine",
@@ -8359,7 +8360,7 @@ dependencies = [
 [[package]]
 name = "reth-primitives-traits"
 version = "0.9.0"
-source = "git+https://github.com/Rimeeeeee/reth-core?rev=23a529dc3011ace06986637e871aadf5a33b1f95#23a529dc3011ace06986637e871aadf5a33b1f95"
+source = "git+https://github.com/Rimeeeeee/reth-core?rev=1d3b710dd0b116784d08ac50c9a4f04088ce1ae7#1d3b710dd0b116784d08ac50c9a4f04088ce1ae7"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -8389,7 +8390,7 @@ dependencies = [
 [[package]]
 name = "reth-provider"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -8438,7 +8439,7 @@ dependencies = [
 [[package]]
 name = "reth-prune"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -8465,7 +8466,7 @@ dependencies = [
 [[package]]
 name = "reth-prune-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "arbitrary",
@@ -8481,7 +8482,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-dyn-abi",
@@ -8553,7 +8554,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-genesis",
@@ -8584,7 +8585,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-builder"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-network",
  "alloy-provider",
@@ -8630,7 +8631,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-convert"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8651,7 +8652,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-engine-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -8682,7 +8683,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-eth-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-dyn-abi",
@@ -8728,7 +8729,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-eth-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-chains",
  "alloy-consensus",
@@ -8780,7 +8781,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-layer"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-json-rpc",
  "alloy-rpc-types-engine",
@@ -8798,7 +8799,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-server-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "alloy-rpc-types-engine",
@@ -8814,7 +8815,7 @@ dependencies = [
 [[package]]
 name = "reth-rpc-traits"
 version = "0.9.0"
-source = "git+https://github.com/Rimeeeeee/reth-core?rev=23a529dc3011ace06986637e871aadf5a33b1f95#23a529dc3011ace06986637e871aadf5a33b1f95"
+source = "git+https://github.com/Rimeeeeee/reth-core?rev=1d3b710dd0b116784d08ac50c9a4f04088ce1ae7#1d3b710dd0b116784d08ac50c9a4f04088ce1ae7"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -8829,7 +8830,7 @@ dependencies = [
 [[package]]
 name = "reth-snap-sync"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eip7928",
  "alloy-eips",
@@ -8860,7 +8861,7 @@ dependencies = [
 [[package]]
 name = "reth-stages"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -8908,7 +8909,7 @@ dependencies = [
 [[package]]
 name = "reth-stages-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -8936,7 +8937,7 @@ dependencies = [
 [[package]]
 name = "reth-stages-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "arbitrary",
@@ -8951,7 +8952,7 @@ dependencies = [
 [[package]]
 name = "reth-static-file"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "reth-codecs",
@@ -8970,7 +8971,7 @@ dependencies = [
 [[package]]
 name = "reth-static-file-types"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "clap",
@@ -8985,7 +8986,7 @@ dependencies = [
 [[package]]
 name = "reth-storage-api"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -9011,7 +9012,7 @@ dependencies = [
 [[package]]
 name = "reth-storage-errors"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -9027,7 +9028,7 @@ dependencies = [
 [[package]]
 name = "reth-storage-overlay"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-eips",
  "alloy-primitives",
@@ -9055,7 +9056,7 @@ dependencies = [
 [[package]]
 name = "reth-tasks"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "crossbeam-utils",
  "futures-util",
@@ -9073,7 +9074,7 @@ dependencies = [
 [[package]]
 name = "reth-tokio-util"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "reth-concurrency",
  "tokio",
@@ -9084,7 +9085,7 @@ dependencies = [
 [[package]]
 name = "reth-tracing"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "clap",
  "eyre",
@@ -9100,7 +9101,7 @@ dependencies = [
 [[package]]
 name = "reth-tracing-otlp"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "clap",
  "eyre",
@@ -9110,7 +9111,7 @@ dependencies = [
 [[package]]
 name = "reth-transaction-pool"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -9151,7 +9152,7 @@ dependencies = [
 [[package]]
 name = "reth-trie"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -9178,7 +9179,7 @@ dependencies = [
 [[package]]
 name = "reth-trie-common"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-consensus",
  "alloy-primitives",
@@ -9206,7 +9207,7 @@ dependencies = [
 [[package]]
 name = "reth-trie-db"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "reth-db-api",
@@ -9222,7 +9223,7 @@ dependencies = [
 [[package]]
 name = "reth-trie-parallel"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "crossbeam-utils",
@@ -9242,7 +9243,7 @@ dependencies = [
 [[package]]
 name = "reth-trie-sparse"
 version = "2.12.1"
-source = "git+https://github.com/DogeOS69/reth?rev=9b22117527811d2ece4add8cf9bd9667cc3482c1#9b22117527811d2ece4add8cf9bd9667cc3482c1"
+source = "git+https://github.com/DogeOS69/reth?rev=76f44d4889a834af2b7add79e385ce64d17fccde#76f44d4889a834af2b7add79e385ce64d17fccde"
 dependencies = [
  "alloy-primitives",
  "alloy-trie",
@@ -9260,7 +9261,7 @@ dependencies = [
 [[package]]
 name = "reth-zstd-compressors"
 version = "0.9.0"
-source = "git+https://github.com/Rimeeeeee/reth-core?rev=23a529dc3011ace06986637e871aadf5a33b1f95#23a529dc3011ace06986637e871aadf5a33b1f95"
+source = "git+https://github.com/Rimeeeeee/reth-core?rev=1d3b710dd0b116784d08ac50c9a4f04088ce1ae7#1d3b710dd0b116784d08ac50c9a4f04088ce1ae7"
 dependencies = [
  "zstd 0.14.3",
 ]
@@ -12012,9 +12013,9 @@ dependencies = [
 [[patch.unused]]
 name = "alloy-contract"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"
 
 [[patch.unused]]
 name = "alloy-node-bindings"
 version = "2.8.0"
-source = "git+https://github.com/Rimeeeeee/alloy?rev=d5c05b5ad6db86a38604eff0a8d9728b2ef75411#d5c05b5ad6db86a38604eff0a8d9728b2ef75411"
+source = "git+https://github.com/Rimeeeeee/alloy?rev=281dba09cd029b893ef6929a0e842a3df2cc232a#281dba09cd029b893ef6929a0e842a3df2cc232a"

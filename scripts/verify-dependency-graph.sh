@@ -36,12 +36,12 @@ def single(name, version=None, expected_source=None):
     require(package["source"] == expected_source, f"unexpected {name} source {package['source']}")
 
 
-reth = source("DogeOS69/reth", "9b22117527811d2ece4add8cf9bd9667cc3482c1")
-adapter = source("DogeOS69/dogeos-evm2", "eb85176bb99d2d21cfe814c52f89dccc048f07bb")
-evm2 = source("Rimeeeeee/evm2", "1c76123722fde87aaa2060f9be59cda2a6b26778")
-alloy = source("Rimeeeeee/alloy", "d5c05b5ad6db86a38604eff0a8d9728b2ef75411")
-eips = source("Rimeeeeee/eips", "dc2aebc693a67edd80999ce21ef22b5667625330")
-core = source("Rimeeeeee/reth-core", "23a529dc3011ace06986637e871aadf5a33b1f95")
+reth = source("DogeOS69/reth", "76f44d4889a834af2b7add79e385ce64d17fccde")
+adapter = source("DogeOS69/dogeos-evm2", "8fc1273df11ed5ad07db374cb12c836f0523715e")
+evm2 = source("DogeOS69/evm2", "4fa62521c8b6ad47818f9656a94356303bbf62a4")
+alloy = source("Rimeeeeee/alloy", "281dba09cd029b893ef6929a0e842a3df2cc232a")
+eips = source("Rimeeeeee/eips", "2e741f0c8a9e78473ae01a1202a81015f1ccd118")
+core = source("Rimeeeeee/reth-core", "1d3b710dd0b116784d08ac50c9a4f04088ce1ae7")
 allowed_git = {
     reth, adapter, evm2, alloy, eips, core,
     source("awslabs/shuttle", "dd6df3cf67a79f2d0a278ef6f121cce5d508251c"),
