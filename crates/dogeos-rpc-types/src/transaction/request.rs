@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 /// Error message for requests that ask for a blob (EIP-4844) transaction.
 pub(crate) const BLOB_REQUEST_UNSUPPORTED: &str = "blob transactions are not supported";
 
+pub(crate) const FRAME_REQUEST_UNSUPPORTED: &str =
+    "frame transactions are not supported before Kasei";
+
 /// Transaction request that builds the inherited Scroll transaction family.
 #[derive(
     Clone,
@@ -85,14 +88,7 @@ impl ScrollTransactionRequest {
 
     /// Returns true if the request asks for a blob transaction: type 3 or any EIP-4844 field.
     pub const fn is_blob_request(&self) -> bool {
-        matches!(self.0.transaction_type, Some(EIP4844_TX_TYPE_ID))
-            || self.0.sidecar.is_some()
-            || self.0.max_fee_per_blob_gas.is_some()
-            || match &self.0.blob_versioned_hashes {
-                // Upstream frame requests canonically include an empty list even without blobs.
-                Some(hashes) => !self.is_frame_request() || !hashes.is_empty(),
-                None => false,
-            }
+        matches!(self.0.transaction_type, Some(EIP4844_TX_TYPE_ID)) || self.0.has_eip4844_fields()
     }
 
     /// Returns true for explicit frame types or fields that select an EIP-8141 transaction.
@@ -105,6 +101,9 @@ impl ScrollTransactionRequest {
     pub fn build_typed_tx(self) -> Result<ScrollTypedTransaction, ValueError<Self>> {
         if self.is_blob_request() {
             return Err(ValueError::new_static(self, BLOB_REQUEST_UNSUPPORTED));
+        }
+        if self.is_frame_request() {
+            return Err(ValueError::new_static(self, FRAME_REQUEST_UNSUPPORTED));
         }
         let transaction = self
             .0
@@ -121,7 +120,12 @@ impl ScrollTransactionRequest {
                     BLOB_REQUEST_UNSUPPORTED,
                 ));
             }
-            TypedTransaction::Eip8141(transaction) => ScrollTypedTransaction::Eip8141(transaction),
+            TypedTransaction::Eip8141(transaction) => {
+                return Err(ValueError::new_static(
+                    Self(transaction.into()),
+                    FRAME_REQUEST_UNSUPPORTED,
+                ));
+            }
             TypedTransaction::Eip7702(transaction) => ScrollTypedTransaction::Eip7702(transaction),
         })
     }
@@ -136,9 +140,6 @@ impl reth_rpc_traits::SignableTxRequest<ScrollTxEnvelope> for ScrollTransactionR
         let mut transaction = self
             .build_typed_tx()
             .map_err(|_| reth_rpc_traits::SignTxRequestError::InvalidTransactionRequest)?;
-        if let ScrollTypedTransaction::Eip8141(tx) = transaction {
-            return Ok(tx.into());
-        }
         let signature = signer.sign_transaction(&mut transaction).await?;
         Ok(transaction.into_signed(signature).into())
     }
@@ -180,7 +181,6 @@ impl From<ScrollTypedTransaction> for ScrollTransactionRequest {
             ScrollTypedTransaction::Eip2930(value) => Self(value.into()),
             ScrollTypedTransaction::Eip1559(value) => Self(value.into()),
             ScrollTypedTransaction::Eip7702(value) => Self(value.into()),
-            ScrollTypedTransaction::Eip8141(value) => Self(value.into()),
             ScrollTypedTransaction::L1Message(value) => value.into(),
         }
     }
@@ -197,7 +197,6 @@ impl From<ScrollTxEnvelope> for ScrollTransactionRequest {
             ScrollTxEnvelope::Eip2930(value) => value.into(),
             ScrollTxEnvelope::Eip1559(value) => value.into(),
             ScrollTxEnvelope::Eip7702(value) => value.into(),
-            ScrollTxEnvelope::Eip8141(value) => Self(value.into_inner().into()),
             ScrollTxEnvelope::L1Message(value) => value.into(),
         }
     }
@@ -228,28 +227,6 @@ mod tests {
         let error = request.clone().build_typed_tx().unwrap_err();
         assert_eq!(error.to_string(), BLOB_REQUEST_UNSUPPORTED);
         assert_eq!(error.into_value(), request);
-    }
-
-    #[test]
-    fn frame_request_roundtrips_without_outer_signature() {
-        let payload = alloy_consensus::TxEip8141 {
-            chain_id: 20,
-            sender: Address::repeat_byte(0xa0),
-            frames: vec![alloy_eips::eip8141::Frame::default()],
-            fees: alloy_eips::eip8141::TransactionFees {
-                max_fee: U256::from(1_000_000),
-                max_priority_fee_per_gas: U256::ONE,
-            },
-            ..Default::default()
-        };
-        let request: ScrollTransactionRequest =
-            ScrollTypedTransaction::Eip8141(payload.clone()).into();
-        assert!(request.is_frame_request());
-        assert!(!request.is_blob_request());
-        assert_eq!(
-            request.build_typed_tx().unwrap(),
-            ScrollTypedTransaction::Eip8141(payload)
-        );
     }
 
     #[test]

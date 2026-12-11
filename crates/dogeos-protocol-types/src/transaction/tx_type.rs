@@ -34,9 +34,6 @@ pub enum ScrollTxType {
     /// EIP-7702 transaction type.
     #[display("eip7702")]
     Eip7702 = 4,
-    /// EIP-8141 frame transaction.
-    #[display("eip8141")]
-    Eip8141 = 6,
     /// L1 message transaction type.
     #[display("l1_message")]
     L1Message = L1_MESSAGE_TX_TYPE_ID,
@@ -44,12 +41,11 @@ pub enum ScrollTxType {
 
 impl ScrollTxType {
     /// List of all variants.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 5] = [
         Self::Legacy,
         Self::Eip1559,
         Self::Eip2930,
         Self::Eip7702,
-        Self::Eip8141,
         Self::L1Message,
     ];
 }
@@ -83,7 +79,6 @@ impl TryFrom<u8> for ScrollTxType {
             x if x == Self::Eip2930 as u8 => Self::Eip2930,
             x if x == Self::Eip1559 as u8 => Self::Eip1559,
             x if x == Self::Eip7702 as u8 => Self::Eip7702,
-            6 => Self::Eip8141,
             x if x == Self::L1Message as u8 => Self::L1Message,
             _ => return Err(Eip2718Error::UnexpectedType(value)),
         })
@@ -152,10 +147,6 @@ impl Compact for ScrollTxType {
                 buf.put_u8(alloy_eips::eip7702::constants::EIP7702_TX_TYPE_ID);
                 COMPACT_EXTENDED_IDENTIFIER_FLAG
             }
-            Self::Eip8141 => {
-                buf.put_u8(6);
-                COMPACT_EXTENDED_IDENTIFIER_FLAG
-            }
             Self::L1Message => {
                 buf.put_u8(L1_MESSAGE_TX_TYPE_ID);
                 COMPACT_EXTENDED_IDENTIFIER_FLAG
@@ -177,7 +168,6 @@ impl Compact for ScrollTxType {
                     let extended_identifier = buf.get_u8();
                     match extended_identifier {
                         alloy_eips::eip7702::constants::EIP7702_TX_TYPE_ID => Self::Eip7702,
-                        6 => Self::Eip8141,
                         L1_MESSAGE_TX_TYPE_ID => Self::L1Message,
                         _ => panic!("Unsupported TxType identifier: {extended_identifier}"),
                     }
@@ -203,13 +193,12 @@ mod tests {
 
     #[test]
     fn test_all_tx_types() {
-        assert_eq!(ScrollTxType::ALL.len(), 6);
+        assert_eq!(ScrollTxType::ALL.len(), 5);
         let all = vec![
             ScrollTxType::Legacy,
             ScrollTxType::Eip1559,
             ScrollTxType::Eip2930,
             ScrollTxType::Eip7702,
-            ScrollTxType::Eip8141,
             ScrollTxType::L1Message,
         ];
         assert_eq!(ScrollTxType::ALL.to_vec(), all);

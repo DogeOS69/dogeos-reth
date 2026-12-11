@@ -1,12 +1,10 @@
 use crate::{ScrollTxEnvelope, ScrollTxType, TxL1Message};
 use alloy_consensus::{
-    SignableTransaction, Signed, Transaction, TxEip1559, TxEip2930, TxEip7702, TxEip8141, TxLegacy,
-    Typed2718, transaction::RlpEcdsaEncodableTx,
+    SignableTransaction, Signed, Transaction, TxEip1559, TxEip2930, TxEip7702, TxLegacy, Typed2718,
+    transaction::RlpEcdsaEncodableTx,
 };
 use alloy_eips::{Encodable2718, eip2930::AccessList};
-use alloy_primitives::{
-    Address, B256, Bytes, ChainId, Signature, TxHash, TxKind, U256, bytes::BufMut,
-};
+use alloy_primitives::{Address, B256, Bytes, ChainId, Signature, TxHash, TxKind, bytes::BufMut};
 #[cfg(feature = "reth-codec")]
 use {
     reth_codecs::{__private::bytes, Compact},
@@ -41,8 +39,6 @@ pub enum ScrollTypedTransaction {
     Eip1559(TxEip1559),
     /// EIP-7702 transaction
     Eip7702(TxEip7702),
-    /// Self-authorized frame transaction.
-    Eip8141(TxEip8141),
     /// Scroll L1 message transaction
     L1Message(TxL1Message),
 }
@@ -65,12 +61,6 @@ impl From<TxEip1559> for ScrollTypedTransaction {
     }
 }
 
-impl From<TxEip8141> for ScrollTypedTransaction {
-    fn from(tx: TxEip8141) -> Self {
-        Self::Eip8141(tx)
-    }
-}
-
 impl From<TxEip7702> for ScrollTypedTransaction {
     fn from(tx: TxEip7702) -> Self {
         Self::Eip7702(tx)
@@ -90,7 +80,6 @@ impl From<ScrollTxEnvelope> for ScrollTypedTransaction {
             ScrollTxEnvelope::Eip2930(tx) => Self::Eip2930(tx.strip_signature()),
             ScrollTxEnvelope::Eip1559(tx) => Self::Eip1559(tx.strip_signature()),
             ScrollTxEnvelope::Eip7702(tx) => Self::Eip7702(tx.strip_signature()),
-            ScrollTxEnvelope::Eip8141(tx) => Self::Eip8141(tx.into_inner()),
             ScrollTxEnvelope::L1Message(tx) => Self::L1Message(tx.into_inner()),
         }
     }
@@ -103,7 +92,6 @@ impl ScrollTypedTransaction {
             Self::Legacy(_) => ScrollTxType::Legacy,
             Self::Eip2930(_) => ScrollTxType::Eip2930,
             Self::Eip1559(_) => ScrollTxType::Eip1559,
-            Self::Eip8141(_) => ScrollTxType::Eip8141,
             Self::Eip7702(_) => ScrollTxType::Eip7702,
             Self::L1Message(_) => ScrollTxType::L1Message,
         }
@@ -155,7 +143,6 @@ impl ScrollTypedTransaction {
             Self::Legacy(tx) => tx.signature_hash(),
             Self::Eip2930(tx) => tx.signature_hash(),
             Self::Eip1559(tx) => tx.signature_hash(),
-            Self::Eip8141(tx) => tx.signature_hash(),
             Self::Eip7702(tx) => tx.signature_hash(),
             Self::L1Message(_) => B256::ZERO,
         }
@@ -168,7 +155,6 @@ impl Typed2718 for ScrollTypedTransaction {
             Self::Legacy(_) => ScrollTxType::Legacy as u8,
             Self::Eip2930(_) => ScrollTxType::Eip2930 as u8,
             Self::Eip1559(_) => ScrollTxType::Eip1559 as u8,
-            Self::Eip8141(_) => ScrollTxType::Eip8141 as u8,
             Self::Eip7702(_) => ScrollTxType::Eip7702 as u8,
             Self::L1Message(_) => ScrollTxType::L1Message as u8,
         }
@@ -176,33 +162,11 @@ impl Typed2718 for ScrollTypedTransaction {
 }
 
 impl Transaction for ScrollTypedTransaction {
-    fn max_fee_per_gas_u256(&self) -> U256 {
-        match self {
-            Self::Eip8141(tx) => tx.max_fee_per_gas_u256(),
-            _ => U256::from(self.max_fee_per_gas()),
-        }
-    }
-
-    fn max_priority_fee_per_gas_u256(&self) -> Option<U256> {
-        match self {
-            Self::Eip8141(tx) => tx.max_priority_fee_per_gas_u256(),
-            _ => self.max_priority_fee_per_gas().map(U256::from),
-        }
-    }
-
-    fn frame_transaction(&self) -> Option<&TxEip8141> {
-        match self {
-            Self::Eip8141(tx) => Some(tx),
-            _ => None,
-        }
-    }
-
     fn chain_id(&self) -> Option<alloy_primitives::ChainId> {
         match self {
             Self::Legacy(tx) => tx.chain_id(),
             Self::Eip2930(tx) => tx.chain_id(),
             Self::Eip1559(tx) => tx.chain_id(),
-            Self::Eip8141(tx) => tx.chain_id(),
             Self::Eip7702(tx) => tx.chain_id(),
             Self::L1Message(tx) => tx.chain_id(),
         }
@@ -213,7 +177,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.nonce(),
             Self::Eip2930(tx) => tx.nonce(),
             Self::Eip1559(tx) => tx.nonce(),
-            Self::Eip8141(tx) => tx.nonce(),
             Self::Eip7702(tx) => tx.nonce(),
             Self::L1Message(tx) => tx.nonce(),
         }
@@ -224,7 +187,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.gas_limit(),
             Self::Eip2930(tx) => tx.gas_limit(),
             Self::Eip1559(tx) => tx.gas_limit(),
-            Self::Eip8141(tx) => tx.gas_limit(),
             Self::Eip7702(tx) => tx.gas_limit(),
             Self::L1Message(tx) => tx.gas_limit(),
         }
@@ -235,7 +197,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.gas_price(),
             Self::Eip2930(tx) => tx.gas_price(),
             Self::Eip1559(tx) => tx.gas_price(),
-            Self::Eip8141(tx) => tx.gas_price(),
             Self::Eip7702(tx) => tx.gas_price(),
             Self::L1Message(tx) => tx.gas_price(),
         }
@@ -246,7 +207,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.max_fee_per_gas(),
             Self::Eip2930(tx) => tx.max_fee_per_gas(),
             Self::Eip1559(tx) => tx.max_fee_per_gas(),
-            Self::Eip8141(tx) => tx.max_fee_per_gas(),
             Self::Eip7702(tx) => tx.max_fee_per_gas(),
             Self::L1Message(tx) => tx.max_fee_per_gas(),
         }
@@ -257,7 +217,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.max_priority_fee_per_gas(),
             Self::Eip2930(tx) => tx.max_priority_fee_per_gas(),
             Self::Eip1559(tx) => tx.max_priority_fee_per_gas(),
-            Self::Eip8141(tx) => tx.max_priority_fee_per_gas(),
             Self::Eip7702(tx) => tx.max_priority_fee_per_gas(),
             Self::L1Message(tx) => tx.max_priority_fee_per_gas(),
         }
@@ -268,7 +227,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.max_fee_per_blob_gas(),
             Self::Eip2930(tx) => tx.max_fee_per_blob_gas(),
             Self::Eip1559(tx) => tx.max_fee_per_blob_gas(),
-            Self::Eip8141(tx) => tx.max_fee_per_blob_gas(),
             Self::Eip7702(tx) => tx.max_fee_per_blob_gas(),
             Self::L1Message(tx) => tx.max_fee_per_blob_gas(),
         }
@@ -279,7 +237,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.priority_fee_or_price(),
             Self::Eip2930(tx) => tx.priority_fee_or_price(),
             Self::Eip1559(tx) => tx.priority_fee_or_price(),
-            Self::Eip8141(tx) => tx.priority_fee_or_price(),
             Self::Eip7702(tx) => tx.priority_fee_or_price(),
             Self::L1Message(tx) => tx.priority_fee_or_price(),
         }
@@ -290,7 +247,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.to(),
             Self::Eip2930(tx) => tx.to(),
             Self::Eip1559(tx) => tx.to(),
-            Self::Eip8141(tx) => tx.to(),
             Self::Eip7702(tx) => tx.to(),
             Self::L1Message(tx) => tx.to(),
         }
@@ -301,7 +257,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.kind(),
             Self::Eip2930(tx) => tx.kind(),
             Self::Eip1559(tx) => tx.kind(),
-            Self::Eip8141(tx) => tx.kind(),
             Self::Eip7702(tx) => tx.kind(),
             Self::L1Message(tx) => tx.kind(),
         }
@@ -312,7 +267,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.value(),
             Self::Eip2930(tx) => tx.value(),
             Self::Eip1559(tx) => tx.value(),
-            Self::Eip8141(tx) => tx.value(),
             Self::Eip7702(tx) => tx.value(),
             Self::L1Message(tx) => tx.value(),
         }
@@ -323,7 +277,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.input(),
             Self::Eip2930(tx) => tx.input(),
             Self::Eip1559(tx) => tx.input(),
-            Self::Eip8141(tx) => tx.input(),
             Self::Eip7702(tx) => tx.input(),
             Self::L1Message(tx) => tx.input(),
         }
@@ -334,7 +287,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.access_list(),
             Self::Eip2930(tx) => tx.access_list(),
             Self::Eip1559(tx) => tx.access_list(),
-            Self::Eip8141(tx) => tx.access_list(),
             Self::Eip7702(tx) => tx.access_list(),
             Self::L1Message(tx) => tx.access_list(),
         }
@@ -345,7 +297,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.blob_versioned_hashes(),
             Self::Eip2930(tx) => tx.blob_versioned_hashes(),
             Self::Eip1559(tx) => tx.blob_versioned_hashes(),
-            Self::Eip8141(tx) => tx.blob_versioned_hashes(),
             Self::Eip7702(tx) => tx.blob_versioned_hashes(),
             Self::L1Message(tx) => tx.blob_versioned_hashes(),
         }
@@ -356,7 +307,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.authorization_list(),
             Self::Eip2930(tx) => tx.authorization_list(),
             Self::Eip1559(tx) => tx.authorization_list(),
-            Self::Eip8141(tx) => tx.authorization_list(),
             Self::Eip7702(tx) => tx.authorization_list(),
             Self::L1Message(tx) => tx.authorization_list(),
         }
@@ -367,7 +317,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.is_dynamic_fee(),
             Self::Eip2930(tx) => tx.is_dynamic_fee(),
             Self::Eip1559(tx) => tx.is_dynamic_fee(),
-            Self::Eip8141(tx) => tx.is_dynamic_fee(),
             Self::Eip7702(tx) => tx.is_dynamic_fee(),
             Self::L1Message(tx) => tx.is_dynamic_fee(),
         }
@@ -378,7 +327,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.effective_gas_price(base_fee),
             Self::Eip2930(tx) => tx.effective_gas_price(base_fee),
             Self::Eip1559(tx) => tx.effective_gas_price(base_fee),
-            Self::Eip8141(tx) => tx.effective_gas_price(base_fee),
             Self::Eip7702(tx) => tx.effective_gas_price(base_fee),
             Self::L1Message(tx) => tx.effective_gas_price(base_fee),
         }
@@ -389,7 +337,6 @@ impl Transaction for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.is_create(),
             Self::Eip2930(tx) => tx.is_create(),
             Self::Eip1559(tx) => tx.is_create(),
-            Self::Eip8141(tx) => tx.is_create(),
             Self::Eip7702(tx) => tx.is_create(),
             Self::L1Message(tx) => tx.is_create(),
         }
@@ -402,7 +349,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.rlp_encoded_fields_length(),
             Self::Eip2930(tx) => tx.rlp_encoded_fields_length(),
             Self::Eip1559(tx) => tx.rlp_encoded_fields_length(),
-            Self::Eip8141(tx) => tx.rlp_encoded_fields_length(),
             Self::Eip7702(tx) => tx.rlp_encoded_fields_length(),
             Self::L1Message(tx) => tx.rlp_encoded_fields_length(),
         }
@@ -413,7 +359,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.rlp_encode_fields(out),
             Self::Eip2930(tx) => tx.rlp_encode_fields(out),
             Self::Eip1559(tx) => tx.rlp_encode_fields(out),
-            Self::Eip8141(tx) => tx.rlp_encode_fields(out),
             Self::Eip7702(tx) => tx.rlp_encode_fields(out),
             Self::L1Message(tx) => tx.rlp_encode_fields(out),
         }
@@ -424,7 +369,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.eip2718_encode_with_type(signature, tx.ty(), out),
             Self::Eip2930(tx) => tx.eip2718_encode_with_type(signature, tx.ty(), out),
             Self::Eip1559(tx) => tx.eip2718_encode_with_type(signature, tx.ty(), out),
-            Self::Eip8141(tx) => tx.encode_2718(out),
             Self::Eip7702(tx) => tx.eip2718_encode_with_type(signature, tx.ty(), out),
             Self::L1Message(tx) => tx.encode_2718(out),
         }
@@ -435,7 +379,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.eip2718_encode(signature, out),
             Self::Eip2930(tx) => tx.eip2718_encode(signature, out),
             Self::Eip1559(tx) => tx.eip2718_encode(signature, out),
-            Self::Eip8141(tx) => tx.encode_2718(out),
             Self::Eip7702(tx) => tx.eip2718_encode(signature, out),
             Self::L1Message(tx) => tx.encode_2718(out),
         }
@@ -446,7 +389,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.network_encode_with_type(signature, tx.ty(), out),
             Self::Eip2930(tx) => tx.network_encode_with_type(signature, tx.ty(), out),
             Self::Eip1559(tx) => tx.network_encode_with_type(signature, tx.ty(), out),
-            Self::Eip8141(tx) => tx.network_encode(out),
             Self::Eip7702(tx) => tx.network_encode_with_type(signature, tx.ty(), out),
             Self::L1Message(tx) => tx.network_encode(out),
         }
@@ -457,7 +399,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.network_encode(signature, out),
             Self::Eip2930(tx) => tx.network_encode(signature, out),
             Self::Eip1559(tx) => tx.network_encode(signature, out),
-            Self::Eip8141(tx) => tx.network_encode(out),
             Self::Eip7702(tx) => tx.network_encode(signature, out),
             Self::L1Message(tx) => tx.network_encode(out),
         }
@@ -468,7 +409,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.tx_hash_with_type(signature, tx.ty()),
             Self::Eip2930(tx) => tx.tx_hash_with_type(signature, tx.ty()),
             Self::Eip1559(tx) => tx.tx_hash_with_type(signature, tx.ty()),
-            Self::Eip8141(tx) => tx.tx_hash(),
             Self::Eip7702(tx) => tx.tx_hash_with_type(signature, tx.ty()),
             Self::L1Message(tx) => tx.tx_hash(),
         }
@@ -479,7 +419,6 @@ impl RlpEcdsaEncodableTx for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.tx_hash(signature),
             Self::Eip2930(tx) => tx.tx_hash(signature),
             Self::Eip1559(tx) => tx.tx_hash(signature),
-            Self::Eip8141(tx) => tx.tx_hash(),
             Self::Eip7702(tx) => tx.tx_hash(signature),
             Self::L1Message(tx) => tx.tx_hash(),
         }
@@ -492,7 +431,6 @@ impl SignableTransaction<Signature> for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.set_chain_id(chain_id),
             Self::Eip2930(tx) => tx.set_chain_id(chain_id),
             Self::Eip1559(tx) => tx.set_chain_id(chain_id),
-            Self::Eip8141(tx) => tx.chain_id = chain_id,
             Self::Eip7702(tx) => tx.set_chain_id(chain_id),
             Self::L1Message(_) => {}
         }
@@ -503,7 +441,6 @@ impl SignableTransaction<Signature> for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.encode_for_signing(out),
             Self::Eip2930(tx) => tx.encode_for_signing(out),
             Self::Eip1559(tx) => tx.encode_for_signing(out),
-            Self::Eip8141(tx) => tx.encode_for_signing(out),
             Self::Eip7702(tx) => tx.encode_for_signing(out),
             Self::L1Message(_) => {}
         }
@@ -514,7 +451,6 @@ impl SignableTransaction<Signature> for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.payload_len_for_signature(),
             Self::Eip2930(tx) => tx.payload_len_for_signature(),
             Self::Eip1559(tx) => tx.payload_len_for_signature(),
-            Self::Eip8141(tx) => tx.payload_len_for_signature(),
             Self::Eip7702(tx) => tx.payload_len_for_signature(),
             Self::L1Message(_) => 0,
         }
@@ -540,7 +476,6 @@ impl Compact for ScrollTypedTransaction {
             Self::Legacy(tx) => tx.to_compact(out),
             Self::Eip2930(tx) => tx.to_compact(out),
             Self::Eip1559(tx) => tx.to_compact(out),
-            Self::Eip8141(tx) => tx.to_compact(out),
             Self::Eip7702(tx) => tx.to_compact(out),
             Self::L1Message(tx) => tx.to_compact(out),
         };
@@ -565,10 +500,6 @@ impl Compact for ScrollTypedTransaction {
             ScrollTxType::Eip7702 => {
                 let (tx, buf) = Compact::from_compact(buf, buf.len());
                 (Self::Eip7702(tx), buf)
-            }
-            ScrollTxType::Eip8141 => {
-                let (tx, buf) = Compact::from_compact(buf, buf.len());
-                (Self::Eip8141(tx), buf)
             }
             ScrollTxType::L1Message => {
                 let (tx, buf) = Compact::from_compact(buf, buf.len());
@@ -622,8 +553,6 @@ mod serde_from {
         /// `EIP-7702` transaction
         #[serde(rename = "0x04", alias = "0x4")]
         Eip7702(TxEip7702),
-        #[serde(rename = "0x6", alias = "0x06")]
-        Eip8141(TxEip8141),
         /// `L1Message` transaction
         #[serde(
             rename = "0x7e",
@@ -649,7 +578,6 @@ mod serde_from {
                 TaggedTypedTransaction::Eip2930(signed) => Self::Eip2930(signed),
                 TaggedTypedTransaction::Eip1559(signed) => Self::Eip1559(signed),
                 TaggedTypedTransaction::Eip7702(signed) => Self::Eip7702(signed),
-                TaggedTypedTransaction::Eip8141(tx) => Self::Eip8141(tx),
                 TaggedTypedTransaction::L1Message(tx) => Self::L1Message(tx),
             }
         }
@@ -662,7 +590,6 @@ mod serde_from {
                 ScrollTypedTransaction::Eip2930(signed) => Self::Eip2930(signed),
                 ScrollTypedTransaction::Eip1559(signed) => Self::Eip1559(signed),
                 ScrollTypedTransaction::Eip7702(signed) => Self::Eip7702(signed),
-                ScrollTypedTransaction::Eip8141(tx) => Self::Eip8141(tx),
                 ScrollTypedTransaction::L1Message(tx) => Self::L1Message(tx),
             }
         }

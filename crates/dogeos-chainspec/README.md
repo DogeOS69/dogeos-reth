@@ -62,6 +62,5 @@ Mainnet, Chikyu and dev leave Kasei unscheduled by default.
 
 At the boundary, import, Engine payload conversion and payload building select
 `DogeOSSpecId::KASEI`. A future activation participates in the existing fork-ID
-schedule without changing the genesis block hash. Kasei adds EIP-8141, EIP-7851 and EIP-8151 to TsukiV2. Frame transactions charge
-execution and DA fees to the approved payer within its signed max-fee budget.
-Blobs, KZG, BLS12-381 and EIP-8288 remain disabled.
+schedule without changing the genesis block hash. Kasei currently inherits TsukiV2
+execution rules: this configuration entry does not yet enable the Kasei EIPs.

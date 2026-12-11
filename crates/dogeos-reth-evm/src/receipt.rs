@@ -13,18 +13,6 @@ impl ScrollReceiptBuilder for ScrollRethReceiptBuilder {
     type Receipt = ScrollReceipt;
 
     fn build_receipt(&self, ctx: ReceiptBuilderCtx) -> Self::Receipt {
-        if ctx.tx_type == 6 {
-            let frame = ctx.result.frame.expect("frame transaction result");
-            return ScrollReceipt::Eip8141 {
-                receipt: alloy_eips::eip8141::FrameReceiptPayload {
-                    cumulative_gas_used: ctx.cumulative_gas_used,
-                    payer: frame.payer,
-                    frame_receipts: frame.receipts,
-                }
-                .into(),
-                l1_fee: ctx.l1_fee,
-            };
-        }
         let inner = Receipt {
             status: Eip658Value::Eip658(ctx.result.is_success()),
             cumulative_gas_used: ctx.cumulative_gas_used,
@@ -37,7 +25,6 @@ impl ScrollReceiptBuilder for ScrollRethReceiptBuilder {
             ScrollTxType::Eip2930 => ScrollReceipt::Eip2930(with_l1_fee(inner)),
             ScrollTxType::Eip1559 => ScrollReceipt::Eip1559(with_l1_fee(inner)),
             ScrollTxType::Eip7702 => ScrollReceipt::Eip7702(with_l1_fee(inner)),
-            ScrollTxType::Eip8141 => unreachable!("handled above"),
             ScrollTxType::L1Message => ScrollReceipt::L1Message(inner),
         }
     }

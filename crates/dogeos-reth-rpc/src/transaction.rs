@@ -119,7 +119,7 @@ impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvCo
         request: ScrollTransactionRequest,
         evm_env: &EvmEnvFor<ScrollEvmConfig>,
     ) -> Result<Recovered<DogeOSTransaction>, Self::Error> {
-        if request.is_frame_request() && !evm_env.spec.enables(dogeos_evm2::DogeOSSpecId::KASEI) {
+        if request.is_frame_request() {
             return Err(EthApiError::InvalidParams(
                 "frame transactions are not supported before Kasei".into(),
             ));
@@ -137,13 +137,10 @@ impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvCo
             TxEnvelope::Eip2930(tx) => DogeOSEnvelope::Eip2930(tx),
             TxEnvelope::Eip1559(tx) => DogeOSEnvelope::Eip1559(tx),
             TxEnvelope::Eip7702(tx) => DogeOSEnvelope::Eip7702(tx),
-            TxEnvelope::Eip8141(tx) => {
-                if !tx.blob_versioned_hashes.is_empty() {
-                    return Err(EthApiError::InvalidParams(
-                        "blob transactions are not supported".into(),
-                    ));
-                }
-                DogeOSEnvelope::Eip8141(tx)
+            TxEnvelope::Eip8141(_) => {
+                return Err(EthApiError::InvalidParams(
+                    "frame transactions are not supported before Kasei".into(),
+                ));
             }
             TxEnvelope::Eip4844(_) => {
                 return Err(EthApiError::InvalidParams(
@@ -211,7 +208,7 @@ mod tests {
     }
 
     #[test]
-    fn frame_calls_are_rejected_before_kasei() {
+    fn frame_requests_are_rejected_by_call_and_simulation() {
         use dogeos_chainspec::DOGEOS_MAINNET;
         use reth_chainspec::EthChainSpec;
         use reth_evm::ConfigureEvm;
@@ -229,36 +226,12 @@ mod tests {
                 error.to_string(),
                 "frame transactions are not supported before Kasei"
             );
+            let error = ScrollSimTxConverter.convert_sim_tx(request).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "frame transactions are not supported before Kasei"
+            );
         }
-    }
-
-    #[test]
-    fn frame_requests_convert_at_kasei_without_outer_signatures() {
-        let payload = alloy_consensus::TxEip8141 {
-            chain_id: 20,
-            sender: Address::repeat_byte(0xa0),
-            frames: vec![alloy_eips::eip8141::Frame::default()],
-            ..Default::default()
-        };
-        let request: ScrollTransactionRequest =
-            dogeos_protocol_types::ScrollTypedTransaction::Eip8141(payload.clone()).into();
-        let env = dogeos_reth_evm::ScrollEvmEnv::new(
-            dogeos_evm2::DogeOSSpecId::KASEI,
-            Default::default(),
-            20,
-        );
-        let converted = ScrollTxEnvConverter
-            .convert_tx_env(request.clone(), &env)
-            .unwrap();
-        assert_eq!(converted.signer(), payload.sender);
-        assert!(matches!(
-            converted.inner().envelope,
-            DogeOSEnvelope::Eip8141(_)
-        ));
-        assert!(matches!(
-            ScrollSimTxConverter.convert_sim_tx(request).unwrap(),
-            ScrollTxEnvelope::Eip8141(_)
-        ));
     }
 
     #[test]

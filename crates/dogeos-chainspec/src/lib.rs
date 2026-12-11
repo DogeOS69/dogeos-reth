@@ -231,11 +231,6 @@ impl Hardforks for DogeosChainSpec {
 
 impl EthereumHardforks for DogeosChainSpec {
     fn ethereum_fork_activation(&self, fork: EthereumHardfork) -> ForkCondition {
-        // Reth uses Bogota to gate frame transaction admission. Execution still selects the
-        // DogeOS Kasei overlay, without enabling intervening Ethereum forks.
-        if fork == EthereumHardfork::Bogota {
-            return self.fork(DogeosHardfork::Kasei);
-        }
         self.fork(fork)
     }
 }

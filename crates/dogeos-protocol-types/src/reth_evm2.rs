@@ -41,7 +41,6 @@ fn into_evm_envelope(tx: ScrollTxEnvelope) -> DogeOSEnvelope {
         ScrollTxEnvelope::Legacy(tx) => DogeOSEnvelope::Legacy(tx.into_parts().0),
         ScrollTxEnvelope::Eip2930(tx) => DogeOSEnvelope::Eip2930(tx.into_parts().0),
         ScrollTxEnvelope::Eip1559(tx) => DogeOSEnvelope::Eip1559(tx.into_parts().0),
-        ScrollTxEnvelope::Eip8141(tx) => DogeOSEnvelope::Eip8141(tx.into_inner()),
         ScrollTxEnvelope::Eip7702(tx) => DogeOSEnvelope::Eip7702(tx.into_parts().0.into()),
         ScrollTxEnvelope::L1Message(tx) => DogeOSEnvelope::L1Message(L1Message {
             to: TxKind::Call(tx.to),

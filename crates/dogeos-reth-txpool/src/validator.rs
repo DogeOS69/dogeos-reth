@@ -357,11 +357,7 @@ where
         origin: TransactionOrigin,
         transaction: Tx,
     ) -> TransactionValidationOutcome<Tx> {
-        if transaction.is_eip4844()
-            || transaction
-                .blob_versioned_hashes()
-                .is_some_and(|hashes| !hashes.is_empty())
-        {
+        if transaction.is_eip4844() {
             return TransactionValidationOutcome::Invalid(
                 transaction,
                 InvalidTransactionError::Eip4844Disabled.into(),
@@ -388,14 +384,6 @@ where
         };
 
         let outcome = self.inner.validate_one(origin, transaction);
-        // Frame authorization reserves the DA fee from the approved payer inside max_fee.
-        // Applying the legacy sender-balance surcharge here would reject sponsored frames.
-        if outcome
-            .as_valid_transaction()
-            .is_some_and(|tx| tx.transaction().is_eip8141())
-        {
-            return outcome;
-        }
         let Some(snapshot) = snapshot else {
             return outcome;
         };
@@ -617,8 +605,6 @@ where
         self.validate_one(origin, transaction)
     }
 
-    // Deliberately keep frame_validation_context at its default None. DA oracle reads are
-    // outside the upstream frame inspector's dependency set, so every new head must revalidate.
     fn on_new_head_block(&self, block: &SealedBlock<Self::Block>) {
         self.inner.on_new_head_block(block);
     }

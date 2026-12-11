@@ -1,7 +1,6 @@
 use alloy_consensus::{
-    Eip658Value, Eip2718EncodableReceipt, FrameReceiptEnvelope, Receipt, ReceiptWithBloom,
-    RlpDecodableReceipt, RlpEncodableReceipt, TxReceipt, Typed2718,
-    proofs::ordered_trie_root_with_encoder,
+    Eip658Value, Eip2718EncodableReceipt, Receipt, ReceiptWithBloom, RlpDecodableReceipt,
+    RlpEncodableReceipt, TxReceipt, Typed2718, proofs::ordered_trie_root_with_encoder,
 };
 use alloy_eips::{
     Decodable2718,
@@ -28,11 +27,6 @@ pub enum ScrollReceipt {
     Eip7702(ScrollTransactionReceipt),
     /// L1 message receipt
     L1Message(Receipt),
-    /// EIP-8141 frame receipt and non-consensus DA fee metadata.
-    Eip8141 {
-        receipt: FrameReceiptEnvelope,
-        l1_fee: U256,
-    },
 }
 
 impl ScrollReceipt {
@@ -43,20 +37,18 @@ impl ScrollReceipt {
             Self::Eip2930(_) => ScrollTxType::Eip2930,
             Self::Eip1559(_) => ScrollTxType::Eip1559,
             Self::Eip7702(_) => ScrollTxType::Eip7702,
-            Self::Eip8141 { .. } => ScrollTxType::Eip8141,
             Self::L1Message(_) => ScrollTxType::L1Message,
         }
     }
 
     /// Returns inner [`Receipt`],
-    pub const fn as_receipt(&self) -> Option<&Receipt> {
+    pub const fn as_receipt(&self) -> &Receipt {
         match self {
             Self::Legacy(receipt)
             | Self::Eip2930(receipt)
             | Self::Eip1559(receipt)
-            | Self::Eip7702(receipt) => Some(&receipt.inner),
-            Self::L1Message(receipt) => Some(receipt),
-            Self::Eip8141 { .. } => None,
+            | Self::Eip7702(receipt) => &receipt.inner,
+            Self::L1Message(receipt) => receipt,
         }
     }
 
@@ -68,11 +60,6 @@ impl ScrollReceipt {
             | Self::Eip1559(receipt)
             | Self::Eip7702(receipt) => receipt.rlp_encoded_fields_length_with_bloom(bloom),
             Self::L1Message(receipt) => receipt.rlp_encoded_fields_length_with_bloom(bloom),
-            Self::Eip8141 { receipt, .. } => {
-                receipt.payload().cumulative_gas_used.length()
-                    + receipt.payload().payer.length()
-                    + receipt.payload().frame_receipts.length()
-            }
         }
     }
 
@@ -84,24 +71,11 @@ impl ScrollReceipt {
             | Self::Eip1559(receipt)
             | Self::Eip7702(receipt) => receipt.rlp_encode_fields_with_bloom(bloom, out),
             Self::L1Message(receipt) => receipt.rlp_encode_fields_with_bloom(bloom, out),
-            Self::Eip8141 { receipt, .. } => {
-                receipt.payload().cumulative_gas_used.encode(out);
-                receipt.payload().payer.encode(out);
-                receipt.payload().frame_receipts.encode(out);
-            }
         }
     }
 
     /// Returns RLP header for inner encoding.
     pub fn rlp_header_inner(&self, bloom: &Bloom) -> Header {
-        if let Self::Eip8141 { receipt, .. } = self {
-            return Header {
-                list: true,
-                payload_length: receipt.payload().cumulative_gas_used.length()
-                    + receipt.payload().payer.length()
-                    + receipt.payload().frame_receipts.length(),
-            };
-        }
         Header {
             list: true,
             payload_length: self.rlp_encoded_fields_length(bloom),
@@ -110,9 +84,6 @@ impl ScrollReceipt {
 
     /// Returns RLP header for inner encoding without bloom.
     pub fn rlp_header_inner_without_bloom(&self) -> Header {
-        if matches!(self, Self::Eip8141 { .. }) {
-            return self.rlp_header_inner(&Bloom::ZERO);
-        }
         Header {
             list: true,
             payload_length: self.rlp_encoded_fields_length_without_bloom(),
@@ -125,17 +96,6 @@ impl ScrollReceipt {
         buf: &mut &[u8],
         tx_type: ScrollTxType,
     ) -> alloy_rlp::Result<ReceiptWithBloom<Self>> {
-        if tx_type == ScrollTxType::Eip8141 {
-            let receipt = FrameReceiptEnvelope::decode(buf)?;
-            let logs_bloom = receipt.bloom();
-            return Ok(ReceiptWithBloom {
-                receipt: Self::Eip8141 {
-                    receipt,
-                    l1_fee: U256::ZERO,
-                },
-                logs_bloom,
-            });
-        }
         match tx_type {
             ScrollTxType::Legacy => {
                 let ReceiptWithBloom {
@@ -177,7 +137,6 @@ impl ScrollReceipt {
                     logs_bloom,
                 })
             }
-            ScrollTxType::Eip8141 => unreachable!("handled above"),
             ScrollTxType::L1Message => {
                 let ReceiptWithBloom {
                     receipt,
@@ -194,7 +153,6 @@ impl ScrollReceipt {
     /// RLP-encodes receipt fields without an RLP header.
     pub fn rlp_encode_fields_without_bloom(&self, out: &mut dyn BufMut) {
         match self {
-            Self::Eip8141 { .. } => self.rlp_encode_fields(&Bloom::ZERO, out),
             Self::Legacy(receipt)
             | Self::Eip2930(receipt)
             | Self::Eip1559(receipt)
@@ -214,7 +172,6 @@ impl ScrollReceipt {
     /// Returns length of RLP-encoded receipt fields without an RLP header.
     pub fn rlp_encoded_fields_length_without_bloom(&self) -> usize {
         match self {
-            Self::Eip8141 { .. } => self.rlp_encoded_fields_length(&Bloom::ZERO),
             Self::Legacy(receipt)
             | Self::Eip2930(receipt)
             | Self::Eip1559(receipt)
@@ -236,12 +193,6 @@ impl ScrollReceipt {
         buf: &mut &[u8],
         tx_type: ScrollTxType,
     ) -> alloy_rlp::Result<Self> {
-        if tx_type == ScrollTxType::Eip8141 {
-            return Ok(Self::Eip8141 {
-                receipt: FrameReceiptEnvelope::decode(buf)?,
-                l1_fee: U256::ZERO,
-            });
-        }
         let header = Header::decode(buf)?;
         if !header.list {
             return Err(alloy_rlp::Error::UnexpectedString);
@@ -275,7 +226,6 @@ impl ScrollReceipt {
                 inner,
                 l1_fee: Default::default(),
             })),
-            ScrollTxType::Eip8141 => unreachable!("handled above"),
             ScrollTxType::Eip7702 => Ok(Self::Eip7702(ScrollTransactionReceipt {
                 inner,
                 l1_fee: Default::default(),
@@ -292,7 +242,6 @@ impl ScrollReceipt {
             | Self::Eip1559(receipt)
             | Self::Eip7702(receipt) => receipt.l1_fee,
             Self::L1Message(_) => U256::ZERO,
-            Self::Eip8141 { l1_fee, .. } => *l1_fee,
         }
     }
 
@@ -420,38 +369,23 @@ impl TxReceipt for ScrollReceipt {
     type Log = Log;
 
     fn status_or_post_state(&self) -> Eip658Value {
-        match self {
-            Self::Eip8141 { receipt, .. } => receipt.status_or_post_state(),
-            _ => self.as_receipt().unwrap().status_or_post_state(),
-        }
+        self.as_receipt().status_or_post_state()
     }
 
     fn status(&self) -> bool {
-        match self {
-            Self::Eip8141 { receipt, .. } => receipt.status(),
-            _ => self.as_receipt().unwrap().status(),
-        }
+        self.as_receipt().status()
     }
 
     fn bloom(&self) -> Bloom {
-        match self {
-            Self::Eip8141 { receipt, .. } => receipt.bloom(),
-            _ => self.as_receipt().unwrap().bloom(),
-        }
+        self.as_receipt().bloom()
     }
 
     fn cumulative_gas_used(&self) -> u64 {
-        match self {
-            Self::Eip8141 { receipt, .. } => receipt.cumulative_gas_used(),
-            _ => self.as_receipt().unwrap().cumulative_gas_used(),
-        }
+        self.as_receipt().cumulative_gas_used()
     }
 
     fn logs(&self) -> &[Log] {
-        match self {
-            Self::Eip8141 { receipt, .. } => receipt.logs(),
-            _ => self.as_receipt().unwrap().logs(),
-        }
+        self.as_receipt().logs()
     }
 }
 
@@ -463,10 +397,7 @@ impl Typed2718 for ScrollReceipt {
 
 impl InMemorySize for ScrollReceipt {
     fn size(&self) -> usize {
-        match self {
-            Self::Eip8141 { receipt, .. } => receipt.length(),
-            _ => self.as_receipt().unwrap().size(),
-        }
+        self.as_receipt().size()
     }
 }
 
@@ -518,7 +449,7 @@ mod compact {
                 tx_type: OpTxType(receipt.tx_type()),
                 success: receipt.status(),
                 cumulative_gas_used: receipt.cumulative_gas_used(),
-                logs: Cow::Borrowed(&receipt.as_receipt().expect("standard receipt").logs),
+                logs: Cow::Borrowed(&receipt.as_receipt().logs),
                 l1_fee: (receipt.l1_fee() != U256::ZERO).then_some(receipt.l1_fee()),
             }
         }
@@ -557,7 +488,6 @@ mod compact {
                     inner,
                     l1_fee.unwrap_or_default(),
                 )),
-                ScrollTxType::Eip8141 => panic!("frame receipt uses its own compact encoding"),
                 ScrollTxType::L1Message => Self::L1Message(inner),
             }
         }
@@ -568,26 +498,10 @@ mod compact {
         where
             B: bytes::BufMut + AsMut<[u8]>,
         {
-            if let Self::Eip8141 { receipt, l1_fee } = self {
-                // 0xff is reserved outside the standard compact flags, matching upstream.
-                let start = buf.as_mut().len();
-                buf.put_u8(0xff);
-                l1_fee.encode(buf);
-                receipt.encode(buf);
-                return buf.as_mut().len() - start;
-            }
             CompactScrollReceipt::from(self).to_compact(buf)
         }
 
         fn from_compact(buf: &[u8], len: usize) -> (Self, &[u8]) {
-            if buf.first() == Some(&0xff) {
-                let mut encoded = &buf[1..len];
-                let l1_fee = U256::decode(&mut encoded).expect("invalid frame DA fee");
-                let receipt =
-                    FrameReceiptEnvelope::decode(&mut encoded).expect("invalid frame receipt");
-                assert!(encoded.is_empty(), "trailing compact frame receipt bytes");
-                return (Self::Eip8141 { receipt, l1_fee }, &buf[len..]);
-            }
             let (receipt, buf) = CompactScrollReceipt::from_compact(buf, len);
             (receipt.into(), buf)
         }
@@ -598,36 +512,6 @@ mod compact {
         use super::*;
 
         #[test]
-        fn frame_receipt_encoding_matches_upstream_and_preserves_da_metadata() {
-            use alloy_eips::eip8141::{FrameReceipt, FrameReceiptPayload, FrameStatus};
-            let frame: FrameReceiptEnvelope = FrameReceiptPayload {
-                cumulative_gas_used: 123_456,
-                payer: alloy_primitives::Address::repeat_byte(0xb0),
-                frame_receipts: vec![FrameReceipt {
-                    status: FrameStatus::Success,
-                    ..Default::default()
-                }],
-            }
-            .into();
-            let receipt = ScrollReceipt::Eip8141 {
-                receipt: frame.clone(),
-                l1_fee: U256::from(77),
-            };
-            let mut encoded = vec![];
-            receipt.encode_2718(&mut encoded);
-            let upstream = alloy_consensus::ReceiptEnvelope::Eip8141(frame);
-            assert_eq!(encoded, upstream.encoded_2718());
-            let decoded = ScrollReceipt::decode_2718(&mut encoded.as_slice()).unwrap();
-            assert_eq!(decoded.cumulative_gas_used(), receipt.cumulative_gas_used());
-            assert_eq!(decoded.l1_fee(), U256::ZERO);
-            let mut stored = vec![];
-            let len = receipt.to_compact(&mut stored);
-            let (restored, rest) = ScrollReceipt::from_compact(&stored, len);
-            assert!(rest.is_empty());
-            assert_eq!(restored, receipt);
-        }
-
-        #[test]
         fn compact_receipt_roundtrip_for_every_transaction_type() {
             for tx_type in ScrollTxType::ALL {
                 let receipt = match tx_type {
@@ -635,10 +519,6 @@ mod compact {
                     ScrollTxType::Eip2930 => ScrollReceipt::Eip2930(Default::default()),
                     ScrollTxType::Eip1559 => ScrollReceipt::Eip1559(Default::default()),
                     ScrollTxType::Eip7702 => ScrollReceipt::Eip7702(Default::default()),
-                    ScrollTxType::Eip8141 => ScrollReceipt::Eip8141 {
-                        receipt: alloy_eips::eip8141::FrameReceiptPayload::default().into(),
-                        l1_fee: U256::ZERO,
-                    },
                     ScrollTxType::L1Message => ScrollReceipt::L1Message(Default::default()),
                 };
 

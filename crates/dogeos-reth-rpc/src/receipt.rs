@@ -72,14 +72,6 @@ impl ScrollReceiptBuilder {
                 ScrollReceipt::Eip1559(receipt) => {
                     ScrollReceiptEnvelope::Eip1559(map_logs(receipt.inner).into_with_bloom())
                 }
-                ScrollReceipt::Eip8141 { receipt, .. } => {
-                    let mut logs =
-                        Log::collect_for_receipt(next_log_index, meta, receipt.logs().to_vec())
-                            .into_iter();
-                    ScrollReceiptEnvelope::Eip8141(
-                        receipt.map_logs(|_| logs.next().expect("same frame logs")),
-                    )
-                }
                 ScrollReceipt::Eip7702(receipt) => {
                     ScrollReceiptEnvelope::Eip7702(map_logs(receipt.inner).into_with_bloom())
                 }
