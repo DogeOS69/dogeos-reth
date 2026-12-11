@@ -12,15 +12,15 @@ These branches form the experiment; only this node checkout is needed to build:
 
 | Directory | Branch | Baseline |
 | --- | --- | --- |
-| `reth` | `codex/kasei-hegota` | `paradigmxyz/reth` `hegota-devnet-0` at `5f26a52e15d2dd52d823fc44ad76138868de2cd0` |
+| `reth` | `codex/kasei-hegota` | `paradigmxyz/reth` `hegota-devnet-0` at `ad70eefcad8c254086c555c32ba5a3dce9704ae1` |
 | `dogeos-evm2` | `codex/kasei-experiment` | DogeOS adapter `0af9c49f3ca5f9e591730e6aadc6b12368186692` |
 | `dogeos-reth` | `codex/kasei-experiment` | DogeOS node `59532f9005a68c184d772dcdbe16d6925f5cef76` |
 
-Published dependency commits: Reth `cb362b83504326e34b2bc31ac198dc3ac25badc1` and
-adapter `a29b2e7afdf40f17c105d6806cca69efca1a9b40`.
+Pinned dependency commits: Reth `76f44d4889a834af2b7add79e385ce64d17fccde` and
+adapter `8fc1273df11ed5ad07db374cb12c836f0523715e`.
 
 Reth starts directly on the upstream branch, with the DogeOS patch queue ported
-on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/cb362b83504326e34b2bc31ac198dc3ac25badc1/UPSTREAM_PATCHES.md)
+on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/76f44d4889a834af2b7add79e385ce64d17fccde/UPSTREAM_PATCHES.md)
 records retained hooks, rewind ordering, cancellation, dependency fixes and absorbed
 upstream patches.
 
@@ -79,7 +79,7 @@ the sender. DA is reserved inside the signed `max_fee` budget, reducing the budg
 available for execution and tips. Insufficient budgets reject the transaction;
 the sender is not charged a second DA surcharge. DogeOS credits execution base
 fees, tips and DA fees to the beneficiary. The interpreter fee hook is pinned at
-`DogeOS69/evm2` `7a32544b8b7c1d559ee9436c951209f512fd7f1d`.
+`DogeOS69/evm2` `4fa62521c8b6ad47818f9656a94356303bbf62a4`.
 
 Public pool admission executes the authorization prefix against canonical state
 and records the approved payer and fee reservation. It revalidates on new heads:
@@ -93,7 +93,7 @@ Historical transaction/receipt compact encodings remain unchanged.
 
 ## Validation
 
-Rust 1.100.0 validation on macOS:
+Pre-refresh validation on Rust 1.100.0/macOS (current refresh results are recorded in PR #73):
 
 - Node workspace nextest: 320 passed, none skipped.
 - Node workspace Clippy (`--all-targets -- -D warnings`) and no-default-features
