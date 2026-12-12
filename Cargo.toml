@@ -168,3 +168,4 @@ alloy-tx-macros = { git = "https://github.com/Rimeeeeee/alloy", rev = "d5c05b5ad
 [patch."https://github.com/Rimeeeeee/evm2"]
 evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "29a929af0fe4fc48d26f6d306b9a729fab2ec0de" }
 evm2-macros = { git = "https://github.com/DogeOS69/evm2", rev = "29a929af0fe4fc48d26f6d306b9a729fab2ec0de" }
+evm2-inspectors = { git = "https://github.com/DogeOS69/evm2", rev = "29a929af0fe4fc48d26f6d306b9a729fab2ec0de" }
