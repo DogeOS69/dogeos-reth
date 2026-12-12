@@ -120,8 +120,8 @@ dogeos-rpc-types = { path = "crates/dogeos-rpc-types", default-features = false 
 dogeos-scroll-wire = { path = "crates/dogeos-scroll-wire", default-features = false }
 
 # DogeOS execution rules are supplied by the guarded evm2 adapter.
-dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "eb85176bb99d2d21cfe814c52f89dccc048f07bb", default-features = false, features = ["reth"] }
-evm2 = { git = "https://github.com/Rimeeeeee/evm2", rev = "1c76123722fde87aaa2060f9be59cda2a6b26778", default-features = false }
+dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "69f973146ce4db24787aabc70e86626ed3af081b", default-features = false, features = ["reth"] }
+evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "29a929af0fe4fc48d26f6d306b9a729fab2ec0de", default-features = false }
 
 [patch.crates-io]
 # reth-core
@@ -164,3 +164,7 @@ alloy-transport-http = { git = "https://github.com/Rimeeeeee/alloy", rev = "d5c0
 alloy-transport-ipc = { git = "https://github.com/Rimeeeeee/alloy", rev = "d5c05b5ad6db86a38604eff0a8d9728b2ef75411" }
 alloy-transport-ws = { git = "https://github.com/Rimeeeeee/alloy", rev = "d5c05b5ad6db86a38604eff0a8d9728b2ef75411" }
 alloy-tx-macros = { git = "https://github.com/Rimeeeeee/alloy", rev = "d5c05b5ad6db86a38604eff0a8d9728b2ef75411" }
+
+[patch."https://github.com/Rimeeeeee/evm2"]
+evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "29a929af0fe4fc48d26f6d306b9a729fab2ec0de" }
+evm2-macros = { git = "https://github.com/DogeOS69/evm2", rev = "29a929af0fe4fc48d26f6d306b9a729fab2ec0de" }

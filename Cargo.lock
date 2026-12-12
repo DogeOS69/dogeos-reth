@@ -2810,7 +2810,7 @@ dependencies = [
 [[package]]
 name = "dogeos-evm2"
 version = "0.1.0"
-source = "git+https://github.com/DogeOS69/dogeos-evm2?rev=eb85176bb99d2d21cfe814c52f89dccc048f07bb#eb85176bb99d2d21cfe814c52f89dccc048f07bb"
+source = "git+https://github.com/DogeOS69/dogeos-evm2?rev=69f973146ce4db24787aabc70e86626ed3af081b#69f973146ce4db24787aabc70e86626ed3af081b"
 dependencies = [
  "alloy-consensus",
  "alloy-eips",
@@ -3421,7 +3421,7 @@ dependencies = [
 [[package]]
 name = "evm2"
 version = "1.0.0"
-source = "git+https://github.com/Rimeeeeee/evm2?rev=1c76123722fde87aaa2060f9be59cda2a6b26778#1c76123722fde87aaa2060f9be59cda2a6b26778"
+source = "git+https://github.com/DogeOS69/evm2?rev=29a929af0fe4fc48d26f6d306b9a729fab2ec0de#29a929af0fe4fc48d26f6d306b9a729fab2ec0de"
 dependencies = [
  "alloy-consensus",
  "alloy-eip7928",
@@ -3462,7 +3462,7 @@ dependencies = [
 [[package]]
 name = "evm2-inspectors"
 version = "1.0.0"
-source = "git+https://github.com/Rimeeeeee/evm2?rev=1c76123722fde87aaa2060f9be59cda2a6b26778#1c76123722fde87aaa2060f9be59cda2a6b26778"
+source = "git+https://github.com/DogeOS69/evm2?rev=29a929af0fe4fc48d26f6d306b9a729fab2ec0de#29a929af0fe4fc48d26f6d306b9a729fab2ec0de"
 dependencies = [
  "alloy-consensus",
  "alloy-eip2930",
@@ -3484,7 +3484,7 @@ dependencies = [
 [[package]]
 name = "evm2-macros"
 version = "1.0.0"
-source = "git+https://github.com/Rimeeeeee/evm2?rev=1c76123722fde87aaa2060f9be59cda2a6b26778#1c76123722fde87aaa2060f9be59cda2a6b26778"
+source = "git+https://github.com/DogeOS69/evm2?rev=29a929af0fe4fc48d26f6d306b9a729fab2ec0de#29a929af0fe4fc48d26f6d306b9a729fab2ec0de"
 dependencies = [
  "proc-macro2",
  "quote",

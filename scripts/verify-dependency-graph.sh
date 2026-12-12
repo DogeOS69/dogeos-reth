@@ -37,8 +37,8 @@ def single(name, version=None, expected_source=None):
 
 
 reth = source("DogeOS69/reth", "9b22117527811d2ece4add8cf9bd9667cc3482c1")
-adapter = source("DogeOS69/dogeos-evm2", "eb85176bb99d2d21cfe814c52f89dccc048f07bb")
-evm2 = source("Rimeeeeee/evm2", "1c76123722fde87aaa2060f9be59cda2a6b26778")
+adapter = source("DogeOS69/dogeos-evm2", "69f973146ce4db24787aabc70e86626ed3af081b")
+evm2 = source("DogeOS69/evm2", "29a929af0fe4fc48d26f6d306b9a729fab2ec0de")
 alloy = source("Rimeeeeee/alloy", "d5c05b5ad6db86a38604eff0a8d9728b2ef75411")
 eips = source("Rimeeeeee/eips", "dc2aebc693a67edd80999ce21ef22b5667625330")
 core = source("Rimeeeeee/reth-core", "23a529dc3011ace06986637e871aadf5a33b1f95")
