@@ -12,15 +12,15 @@ These branches form the experiment; only this node checkout is needed to build:
 
 | Directory | Branch | Baseline |
 | --- | --- | --- |
-| `reth` | `codex/kasei-hegota` | `paradigmxyz/reth` `hegota-devnet-0` at `ad70eefcad8c254086c555c32ba5a3dce9704ae1` |
+| `reth` | `codex/kasei-hegota` | `paradigmxyz/reth` `hegota-devnet-0` at `f1b4763e9dc726493656b4f894fe68d83af9fab0` |
 | `dogeos-evm2` | `codex/kasei-experiment` | DogeOS adapter `0af9c49f3ca5f9e591730e6aadc6b12368186692` |
 | `dogeos-reth` | `codex/kasei-experiment` | DogeOS node `59532f9005a68c184d772dcdbe16d6925f5cef76` |
 
-Pinned dependency commits: Reth `76f44d4889a834af2b7add79e385ce64d17fccde` and
-adapter `8fc1273df11ed5ad07db374cb12c836f0523715e`.
+Pinned dependency commits: Reth `308ea02487cacf7bb2fdf7a461e23922c7e3b5a9` and
+adapter `f7919a7f83fc592f30273ab055486628b4de22f6`.
 
 Reth starts directly on the upstream branch, with the DogeOS patch queue ported
-on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/76f44d4889a834af2b7add79e385ce64d17fccde/UPSTREAM_PATCHES.md)
+on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/308ea02487cacf7bb2fdf7a461e23922c7e3b5a9/UPSTREAM_PATCHES.md)
 records retained hooks, rewind ordering, cancellation, dependency fixes and absorbed
 upstream patches.
 
@@ -79,7 +79,7 @@ the sender. DA is reserved inside the signed `max_fee` budget, reducing the budg
 available for execution and tips. Insufficient budgets reject the transaction;
 the sender is not charged a second DA surcharge. DogeOS credits execution base
 fees, tips and DA fees to the beneficiary. The interpreter fee hook is pinned at
-`DogeOS69/evm2` `4fa62521c8b6ad47818f9656a94356303bbf62a4`.
+`DogeOS69/evm2` `497312acb219a5c48f96d8bad8c0592e145eae11`.
 
 Public pool admission executes the authorization prefix against canonical state
 and records the approved payer and fee reservation. It revalidates on new heads:
