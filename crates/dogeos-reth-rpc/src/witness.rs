@@ -43,14 +43,14 @@ impl<Eth: RpcNodeCore> DogeosDebugWitnessApi<Eth> {
         let mut module = RpcModule::new(self);
         module.register_async_method(
             "debug_executionWitnessByBlockHash",
-            |params, api, _| async move {
+            |params, api| async move {
                 let hash = params.one::<B256>()?;
                 api.execution_witness_by_block_hash(hash)
                     .await
                     .map_err(Into::into)
             },
         )?;
-        module.register_async_method("debug_executionWitness", |params, api, _| async move {
+        module.register_async_method("debug_executionWitness", |params, api| async move {
             let block = params.one::<BlockNumberOrTag>()?;
             api.execution_witness(block).await.map_err(Into::into)
         })?;

@@ -188,6 +188,17 @@ impl Evm for ScrollEvm<'_> {
             .map_err(map_handler_error)
     }
 
+    fn transact_result_with_inspector<I: Inspector<DogeOSTypes>>(
+        &mut self,
+        tx: &Recovered<Self::Transaction>,
+        inspector: &mut I,
+    ) -> Result<TxResult<DogeOSTypes>, BlockExecutionError> {
+        self.inner
+            .transact_with_inspector(&Self::transaction_with_compression(tx), inspector)
+            .map(|executed| executed.discard())
+            .map_err(map_handler_error)
+    }
+
     fn transact_with_inspector<I: Inspector<DogeOSTypes> + 'static>(
         &mut self,
         tx: &Recovered<Self::Transaction>,
@@ -375,7 +386,7 @@ mod tests {
         let tx = transaction();
         let ratio = compute_compression_ratio(tx.input());
         let size = compute_compressed_size(tx.l1_fee.rlp_bytes.as_ref().unwrap());
-        for path in 0..5 {
+        for path in 0..6 {
             let mut evm = evm();
             match path {
                 0 => {
@@ -389,6 +400,13 @@ mod tests {
                 }
                 3 => {
                     evm.transact_with_inspector(&tx, TestInspector).unwrap();
+                }
+                4 => {
+                    assert!(
+                        evm.transact_result_with_inspector(&tx, &mut TestInspector)
+                            .unwrap()
+                            .is_success()
+                    );
                 }
                 _ => {
                     evm.transact_and_discard(&tx, |_| ()).unwrap();
