@@ -88,6 +88,23 @@ where
     fn cost(&self) -> &U256 {
         &self.inner.cost
     }
+    fn frame_validation(&self) -> Option<&Arc<reth_transaction_pool::validate::FrameValidation>> {
+        self.inner.frame_validation.as_ref()
+    }
+    fn set_frame_validation(
+        &mut self,
+        metadata: Arc<reth_transaction_pool::validate::FrameValidation>,
+    ) -> Result<(), &'static str> {
+        if !self.is_eip8141()
+            || metadata.sender != self.sender()
+            || metadata.sender_nonce != self.nonce()
+        {
+            return Err("frame validation metadata sender or nonce mismatch");
+        }
+        self.inner.cost = metadata.max_cost;
+        self.inner.frame_validation = Some(metadata);
+        Ok(())
+    }
 
     fn encoded_length(&self) -> usize {
         self.inner.encoded_length
@@ -111,6 +128,15 @@ where
     Cons: Transaction,
     Pooled: core::fmt::Debug + Send + Sync + 'static,
 {
+    fn frame_transaction(&self) -> Option<&alloy_consensus::TxEip8141> {
+        self.inner.frame_transaction()
+    }
+    fn max_fee_per_gas_u256(&self) -> U256 {
+        self.inner.max_fee_per_gas_u256()
+    }
+    fn max_priority_fee_per_gas_u256(&self) -> Option<U256> {
+        self.inner.max_priority_fee_per_gas_u256()
+    }
     fn chain_id(&self) -> Option<u64> {
         self.inner.chain_id()
     }
@@ -169,6 +195,11 @@ where
     Cons: SignedTransaction + From<Pooled>,
     Pooled: SignedTransaction + TryFrom<Cons, Error: core::error::Error>,
 {
+    fn validate_eip8141_structure(
+        &self,
+    ) -> Result<(), alloy_consensus::transaction::TxEip8141ValidationError> {
+        self.frame_transaction().map_or(Ok(()), |tx| tx.validate())
+    }
     fn take_blob(&mut self) -> EthBlobTransactionSidecar {
         EthBlobTransactionSidecar::None
     }
