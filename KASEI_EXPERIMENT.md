@@ -16,11 +16,11 @@ These branches form the experiment; only this node checkout is needed to build:
 | `dogeos-evm2` | `codex/kasei-experiment` | DogeOS adapter `0af9c49f3ca5f9e591730e6aadc6b12368186692` |
 | `dogeos-reth` | `codex/kasei-experiment` | DogeOS node `59532f9005a68c184d772dcdbe16d6925f5cef76` |
 
-Pinned dependency commits: Reth `308ea02487cacf7bb2fdf7a461e23922c7e3b5a9` and
-adapter `f7919a7f83fc592f30273ab055486628b4de22f6`.
+Pinned dependency commits: Reth `efee909af652393079ab152749d8e87ea2e03ba8` and
+adapter `6279b56ec30829bd39f05fb76db85bcd456205a2`.
 
 Reth starts directly on the upstream branch, with the DogeOS patch queue ported
-on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/308ea02487cacf7bb2fdf7a461e23922c7e3b5a9/UPSTREAM_PATCHES.md)
+on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/efee909af652393079ab152749d8e87ea2e03ba8/UPSTREAM_PATCHES.md)
 records retained hooks, rewind ordering, cancellation, dependency fixes and absorbed
 upstream patches.
 
