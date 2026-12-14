@@ -1,9 +1,11 @@
 use alloy_primitives::Address;
 use alloy_rpc_types_engine::PayloadStatus;
+use dogeos_reth_consensus::DogeosConsensus;
 use dogeos_reth_engine::DogeosEngineTypes;
 use dogeos_scroll_wire::{
     BlockSignatureError, LRU_CACHE_SIZE, ScrollWireEvent, ScrollWireManager, verify_block_signature,
 };
+use reth_consensus::{Consensus, ConsensusError};
 use reth_engine_primitives::{BeaconOnNewPayloadError, ConsensusEngineHandle};
 use reth_network::cache::LruCache;
 use reth_payload_primitives::PayloadTypes;
@@ -13,6 +15,8 @@ use reth_primitives_traits::Block;
 pub enum ScrollWireImportError {
     #[error(transparent)]
     Signature(#[from] BlockSignatureError),
+    #[error(transparent)]
+    Body(#[from] ConsensusError),
     #[error(transparent)]
     Engine(#[from] BeaconOnNewPayloadError),
 }
@@ -55,8 +59,11 @@ impl DogeosScrollWireEngineImporter {
         if self.blocks_seen.contains(&block_key) {
             return Ok(None);
         }
+        let block = block.seal_slow();
+        // A signed header only identifies its body after the body roots have been checked.
+        DogeosConsensus.validate_body_against_header(block.body(), block.sealed_header())?;
         self.blocks_seen.insert(block_key);
-        let payload = <DogeosEngineTypes as PayloadTypes>::block_to_payload(block.seal_slow());
+        let payload = <DogeosEngineTypes as PayloadTypes>::block_to_payload(block);
         Ok(Some(self.engine.new_payload(payload).await?))
     }
 
@@ -74,8 +81,10 @@ impl DogeosScrollWireEngineImporter {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use alloy_primitives::{Signature, U256};
+    use alloy_consensus::{SignableTransaction, TxLegacy};
+    use alloy_primitives::{B256, Signature, U256};
     use dogeos_reth_primitives::DogeosBlock;
+    use futures::FutureExt;
     use reth_engine_primitives::BeaconEngineMessage;
     use reth_network_api::PeerId;
 
@@ -136,6 +145,68 @@ mod tests {
             engine_rx.try_recv(),
             Err(tokio::sync::mpsc::error::TryRecvError::Empty)
         ));
+    }
+
+    #[test]
+    fn mismatched_transactions_do_not_suppress_matching_announcement() {
+        let mut malformed = DogeosBlock::default();
+        malformed.body.transactions.push(
+            TxLegacy::default()
+                .into_signed(Signature::new(U256::from(1), U256::from(2), false))
+                .into(),
+        );
+        assert_mismatched_body_does_not_suppress_matching_announcement(malformed);
+    }
+
+    #[test]
+    fn mismatched_ommers_do_not_suppress_matching_announcement() {
+        let mut malformed = DogeosBlock::default();
+        malformed.body.ommers.push(Default::default());
+        assert_mismatched_body_does_not_suppress_matching_announcement(malformed);
+    }
+
+    #[test]
+    fn unexpected_withdrawals_do_not_suppress_matching_announcement() {
+        let mut malformed = DogeosBlock::default();
+        malformed.body.withdrawals = Some(Default::default());
+        assert_mismatched_body_does_not_suppress_matching_announcement(malformed);
+    }
+
+    fn assert_mismatched_body_does_not_suppress_matching_announcement(malformed: DogeosBlock) {
+        use reth_primitives_traits::crypto::secp256k1::{recover_signer, sign_message};
+
+        let peer_id = PeerId::random();
+        let block = DogeosBlock::default();
+        let digest = dogeos_scroll_wire::signature_hash(&block.header);
+        let signature = sign_message(B256::repeat_byte(1), digest).unwrap();
+        let signer = recover_signer(&signature, digest).unwrap();
+        let (mut importer, mut engine_rx) = importer(Some(signer));
+        assert_eq!(malformed.header, block.header);
+
+        let result = importer
+            .import_event(ScrollWireEvent::new_block(peer_id, malformed, signature))
+            .now_or_never()
+            .expect("a mismatched body must be rejected before awaiting the engine");
+        assert!(matches!(result, Err(ScrollWireImportError::Body(_))));
+        assert!(matches!(
+            engine_rx.try_recv(),
+            Err(tokio::sync::mpsc::error::TryRecvError::Empty)
+        ));
+
+        let (result, ()) = futures::executor::block_on(async {
+            futures::join!(
+                importer.import_event(ScrollWireEvent::new_block(peer_id, block, signature)),
+                async {
+                    let BeaconEngineMessage::NewPayload { tx, .. } =
+                        engine_rx.recv().await.unwrap()
+                    else {
+                        panic!("expected new-payload message")
+                    };
+                    drop(tx);
+                }
+            )
+        });
+        assert!(matches!(result, Err(ScrollWireImportError::Engine(_))));
     }
 
     #[test]
