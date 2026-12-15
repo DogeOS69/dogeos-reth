@@ -5,6 +5,7 @@ use dogeos_reth_engine::DogeosEngineTypes;
 use dogeos_scroll_wire::{
     BlockSignatureError, LRU_CACHE_SIZE, ScrollWireEvent, ScrollWireManager, verify_block_signature,
 };
+use futures::StreamExt;
 use reth_consensus::{Consensus, ConsensusError};
 use reth_engine_primitives::{BeaconOnNewPayloadError, ConsensusEngineHandle};
 use reth_network::cache::LruCache;
@@ -48,12 +49,11 @@ impl DogeosScrollWireEngineImporter {
         &mut self,
         event: ScrollWireEvent,
     ) -> Result<Option<PayloadStatus>, ScrollWireImportError> {
-        let ScrollWireEvent::NewBlock {
+        let ScrollWireEvent {
             block, signature, ..
-        } = event
-        else {
-            return Ok(None);
-        };
+        } = event;
+        // Intentionally redundant: public import_event callers can construct events directly,
+        // while the network path has already authenticated the signer and transaction root.
         verify_block_signature(&block.header, &signature, self.authorized_signer)?;
         let block_key = (block.header.hash_slow(), signature);
         if self.blocks_seen.contains(&block_key) {
@@ -67,14 +67,14 @@ impl DogeosScrollWireEngineImporter {
         Ok(Some(self.engine.new_payload(payload).await?))
     }
 
-    /// Runs until the task is cancelled, logging rejected announcements without stopping import.
+    /// Runs until the channel closes or the task is cancelled, logging rejected announcements.
     pub async fn run(mut self) {
-        loop {
-            let event = (&mut self.manager).await;
+        while let Some(event) = self.manager.next().await {
             if let Err(error) = self.import_event(event).await {
                 tracing::warn!(target: "dogeos::scroll_wire", %error, "failed to import announced block");
             }
         }
+        tracing::debug!(target: "dogeos::scroll_wire", "block channel closed; importer stopped");
     }
 }
 
@@ -94,7 +94,9 @@ mod tests {
         DogeosScrollWireEngineImporter,
         tokio::sync::mpsc::UnboundedReceiver<BeaconEngineMessage<DogeosEngineTypes>>,
     ) {
-        let (_events_tx, events) = tokio::sync::mpsc::unbounded_channel();
+        let (_handler, events) = dogeos_scroll_wire::ScrollWireProtocolHandler::new(
+            dogeos_scroll_wire::ScrollWireConfig::new(true),
+        );
         let (engine_tx, engine_rx) = tokio::sync::mpsc::unbounded_channel();
         (
             DogeosScrollWireEngineImporter::new(
@@ -111,7 +113,7 @@ mod tests {
         let (mut importer, mut engine_rx) = importer(None);
         let block = DogeosBlock::default();
         let expected_hash = block.header.hash_slow();
-        let event = ScrollWireEvent::new_block(
+        let event = ScrollWireEvent::new(
             PeerId::random(),
             block,
             Signature::new(U256::from(1), U256::from(2), false),
@@ -134,7 +136,7 @@ mod tests {
     #[test]
     fn unauthorized_announcement_never_reaches_engine() {
         let (mut importer, mut engine_rx) = importer(Some(Address::repeat_byte(0x11)));
-        let event = ScrollWireEvent::new_block(
+        let event = ScrollWireEvent::new(
             PeerId::random(),
             DogeosBlock::default(),
             Signature::new(U256::from(1), U256::from(2), false),
@@ -184,7 +186,7 @@ mod tests {
         assert_eq!(malformed.header, block.header);
 
         let result = importer
-            .import_event(ScrollWireEvent::new_block(peer_id, malformed, signature))
+            .import_event(ScrollWireEvent::new(peer_id, malformed, signature))
             .now_or_never()
             .expect("a mismatched body must be rejected before awaiting the engine");
         assert!(matches!(result, Err(ScrollWireImportError::Body(_))));
@@ -195,7 +197,7 @@ mod tests {
 
         let (result, ()) = futures::executor::block_on(async {
             futures::join!(
-                importer.import_event(ScrollWireEvent::new_block(peer_id, block, signature)),
+                importer.import_event(ScrollWireEvent::new(peer_id, block, signature)),
                 async {
                     let BeaconEngineMessage::NewPayload { tx, .. } =
                         engine_rx.recv().await.unwrap()
@@ -216,7 +218,7 @@ mod tests {
         let block = DogeosBlock::default();
         let signature = Signature::new(U256::from(1), U256::from(2), false);
 
-        let first = ScrollWireEvent::new_block(peer_id, block.clone(), signature);
+        let first = ScrollWireEvent::new(peer_id, block.clone(), signature);
         let (result, ()) = futures::executor::block_on(async {
             futures::join!(importer.import_event(first), async {
                 let BeaconEngineMessage::NewPayload { tx, .. } = engine_rx.recv().await.unwrap()
@@ -228,7 +230,7 @@ mod tests {
         });
         assert!(matches!(result, Err(ScrollWireImportError::Engine(_))));
 
-        let duplicate = ScrollWireEvent::new_block(peer_id, block, signature);
+        let duplicate = ScrollWireEvent::new(peer_id, block, signature);
         assert_eq!(
             futures::executor::block_on(importer.import_event(duplicate)).unwrap(),
             None
@@ -237,5 +239,10 @@ mod tests {
             engine_rx.try_recv(),
             Err(tokio::sync::mpsc::error::TryRecvError::Empty)
         ));
+    }
+    #[test]
+    fn importer_stops_when_block_channel_closes() {
+        let (importer, _engine_rx) = importer(None);
+        assert!(importer.run().now_or_never().is_some());
     }
 }

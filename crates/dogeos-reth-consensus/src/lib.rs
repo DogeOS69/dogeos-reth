@@ -145,12 +145,12 @@ impl Consensus<DogeosBlock> for DogeosConsensus {
     }
 }
 
-impl HeaderValidator<alloy_consensus::Header> for DogeosConsensus {
-    fn validate_header(
+impl DogeosConsensus {
+    /// Supported deterministic header fields, without the host clock or parent/state checks.
+    pub fn validate_header_shape(
         &self,
-        header: &SealedHeader<alloy_consensus::Header>,
+        header: &alloy_consensus::Header,
     ) -> Result<(), ConsensusError> {
-        let header = header.header();
         if header.ommers_hash() != EMPTY_OMMER_ROOT_HASH {
             return Err(ConsensusError::TheMergeOmmerRootIsNotEmpty);
         }
@@ -183,6 +183,17 @@ impl HeaderValidator<alloy_consensus::Header> for DogeosConsensus {
         {
             return Err(DogeosConsensusError::BlobFieldsPresent.into());
         }
+        Ok(())
+    }
+}
+
+impl HeaderValidator<alloy_consensus::Header> for DogeosConsensus {
+    fn validate_header(
+        &self,
+        header: &SealedHeader<alloy_consensus::Header>,
+    ) -> Result<(), ConsensusError> {
+        let header = header.header();
+        self.validate_header_shape(header)?;
         // A proof guest has no wall clock. Future-block admission is a host check; all
         // deterministic header rules below and above also apply inside the guest.
         #[cfg(not(target_os = "zkvm"))]
@@ -476,6 +487,7 @@ mod tests {
     fn future_header_timestamp_is_rejected() {
         let mut header = valid_header();
         header.timestamp = u64::MAX;
+        assert!(DogeosConsensus.validate_header_shape(&header).is_ok());
         assert!(matches!(
             DogeosConsensus.validate_header(&SealedHeader::seal_slow(header)),
             Err(ConsensusError::TimestampIsInPast { .. })
