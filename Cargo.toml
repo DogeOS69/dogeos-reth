@@ -67,6 +67,7 @@ alloy-rpc-types-eth = { version = "=2.8.0", default-features = false }
 alloy-rpc-types-debug = { version = "=2.8.0", default-features = false }
 alloy-rpc-client = { version = "=2.8.0", default-features = false }
 alloy-rlp = { version = "0.3.16", default-features = false, features = ["core-net"] }
+alloy-trie = { version = "=0.9.9", default-features = false }
 alloy-serde = { version = "=2.8.0", default-features = false }
 alloy-transport = { version = "=2.8.0", default-features = false }
 alloy-transport-http = { version = "=2.8.0", default-features = false }
@@ -82,6 +83,7 @@ derive_more = { version = "2", default-features = false, features = ["full"] }
 modular-bitfield = "0.13.1"
 once_cell = { version = "1.19", default-features = false, features = ["critical-section"] }
 parking_lot = "0.12"
+tokio-util = { version = "0.7", features = ["rt"] }
 proptest = "1.7"
 proptest-arbitrary-interop = "0.1.0"
 rand = "0.9"

@@ -3161,10 +3161,15 @@ name = "dogeos-scroll-wire"
 version = "0.1.0"
 dependencies = [
  "alloy-consensus",
+ "alloy-eips",
  "alloy-primitives",
  "alloy-rlp",
+ "alloy-trie",
+ "dogeos-protocol-types",
+ "dogeos-reth-consensus",
  "dogeos-reth-primitives",
  "futures",
+ "reth-consensus",
  "reth-eth-wire",
  "reth-network",
  "reth-network-api",
@@ -3172,6 +3177,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tokio",
  "tokio-stream",
+ "tokio-util",
  "tracing",
 ]
 
