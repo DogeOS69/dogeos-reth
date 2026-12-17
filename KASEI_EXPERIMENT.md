@@ -14,15 +14,18 @@ used by this branch. Branch names identify the PR stack for reviewers.
 | DogeOS repository | Branch | Revision |
 | --- | --- | --- |
 | `dogeos-reth` | `codex/phase-b-reth-evm2-v2.11.0` | PR base `59532f9005a68c184d772dcdbe16d6925f5cef76` |
-| `reth` | `codex/kasei-hegota` | `e2dbcaa5d91fc23b6b04d8a74ce0142670a31f50` |
-| `dogeos-evm2` | `codex/kasei-experiment` | `478e760b7e558f8bd38e7fad8fdea1b8cf2d171f` |
-| `evm2` | `codex/kasei-pq` | `1ecd85edca208374d79fbd9c2b54375224bbe6c6` |
+| `reth` | `codex/kasei-hegota` | `d3fec64366e06a06f9e39ee0de15933934cc9a88` |
+| `dogeos-evm2` | `codex/kasei-experiment` | `a95cb2e9f098ce60f969edf8f00c3fe867aae9fc` |
+| `evm2` | `codex/kasei-pq` | `cf55bc5346fbfe99a1981a874f91d4b8b29d84d0` |
 
-The [Reth patch queue](https://github.com/DogeOS69/reth/blob/e2dbcaa5d91fc23b6b04d8a74ce0142670a31f50/UPSTREAM_PATCHES.md)
+The [Reth patch queue](https://github.com/DogeOS69/reth/blob/d3fec64366e06a06f9e39ee0de15933934cc9a88/UPSTREAM_PATCHES.md)
 starts at `paradigmxyz/reth` `0799c5a868088a64ee7fd60ff00a8f7f9edd79c7`.
-The interpreter starts at `Rimeeeeee/evm2` `965925fd0a1c070ee3183ba5f26d9e2dca413390`.
-Both use the upstream `hegota-devnet-0` baseline. The node pins Alloy, EIPs and
-reth-core from the same devnet and uses Reth's vendored JSON-RPC library.
+The interpreter starts at `Rimeeeeee/evm2` `e313d0eefcc07b549210da10b568200a1b325946`.
+The interpreter includes the proof scan fix from Rimeeeeee/evm2#12.
+The adapter requires the first DogeOS patch for checked CREATE endowments
+inside the child checkpoint. This pin excludes the frame payer fee hook.
+The node pins Alloy, EIPs and reth-core from the same devnet and uses Reth's
+vendored JSON-RPC library.
 `scripts/verify-dependency-graph.sh` checks immutable remote revisions, a single
 evm2 runtime and the absence of REVM and external local paths.
 
