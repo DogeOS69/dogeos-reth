@@ -14,12 +14,12 @@ used by this branch. Branch names identify the PR stack for reviewers.
 | DogeOS repository | Branch | Revision |
 | --- | --- | --- |
 | `dogeos-reth` | `codex/phase-b-reth-evm2-v2.11.0` | PR base `59532f9005a68c184d772dcdbe16d6925f5cef76` |
-| `reth` | `codex/kasei-hegota` | `d3fec64366e06a06f9e39ee0de15933934cc9a88` |
-| `dogeos-evm2` | `codex/kasei-experiment` | `a95cb2e9f098ce60f969edf8f00c3fe867aae9fc` |
+| `reth` | `codex/kasei-hegota` | `fa32b58680dda766737d3a7dc5bd4b8d1cc4e7a0` |
+| `dogeos-evm2` | `codex/kasei-experiment` | `bfead26e5c418af4619941332eca2fefb203068a` |
 | `evm2` | `codex/kasei-pq` | `cf55bc5346fbfe99a1981a874f91d4b8b29d84d0` |
 
-The [Reth patch queue](https://github.com/DogeOS69/reth/blob/d3fec64366e06a06f9e39ee0de15933934cc9a88/UPSTREAM_PATCHES.md)
-starts at `paradigmxyz/reth` `0799c5a868088a64ee7fd60ff00a8f7f9edd79c7`.
+The [Reth patch queue](https://github.com/DogeOS69/reth/blob/fa32b58680dda766737d3a7dc5bd4b8d1cc4e7a0/UPSTREAM_PATCHES.md)
+starts at `paradigmxyz/reth` `329a28b3620de04077a5ef87f14cdd3956866603`.
 The interpreter starts at `Rimeeeeee/evm2` `e313d0eefcc07b549210da10b568200a1b325946`.
 The interpreter includes the proof scan fix from Rimeeeeee/evm2#12.
 The adapter requires the first DogeOS patch for checked CREATE endowments
