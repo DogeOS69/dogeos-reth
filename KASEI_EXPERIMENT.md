@@ -8,31 +8,29 @@ separate implementation work. The marker currently inherits TsukiV2 rules.
 
 ## Checkouts and sources
 
-These branches form the experiment; only this node checkout is needed to build:
+The node builds from a single checkout. The table lists the published commits
+used by this branch. Branch names identify the PR stack for reviewers.
 
-| Directory | Branch | Baseline |
+| DogeOS repository | Branch | Revision |
 | --- | --- | --- |
-| `reth` | `codex/kasei-hegota` | `paradigmxyz/reth` `hegota-devnet-0` at `5f26a52e15d2dd52d823fc44ad76138868de2cd0` |
-| `dogeos-evm2` | `codex/kasei-experiment` | DogeOS adapter `0af9c49f3ca5f9e591730e6aadc6b12368186692` |
-| `dogeos-reth` | `codex/kasei-experiment` | DogeOS node `59532f9005a68c184d772dcdbe16d6925f5cef76` |
+| `dogeos-reth` | `codex/phase-b-reth-evm2-v2.11.0` | PR base `59532f9005a68c184d772dcdbe16d6925f5cef76` |
+| `reth` | `codex/kasei-hegota` | `e2dbcaa5d91fc23b6b04d8a74ce0142670a31f50` |
+| `dogeos-evm2` | `codex/kasei-experiment` | `478e760b7e558f8bd38e7fad8fdea1b8cf2d171f` |
+| `evm2` | `codex/kasei-pq` | `1ecd85edca208374d79fbd9c2b54375224bbe6c6` |
 
-Published dependency commits: Reth `1c35135572cb6799effb7b586b7c1320c9d70df6` and
-adapter `a3780f1c4f16006d49695a84004b8c3289592854`.
+The [Reth patch queue](https://github.com/DogeOS69/reth/blob/e2dbcaa5d91fc23b6b04d8a74ce0142670a31f50/UPSTREAM_PATCHES.md)
+starts at `paradigmxyz/reth` `0799c5a868088a64ee7fd60ff00a8f7f9edd79c7`.
+The interpreter starts at `Rimeeeeee/evm2` `965925fd0a1c070ee3183ba5f26d9e2dca413390`.
+Both use the upstream `hegota-devnet-0` baseline. The node pins Alloy, EIPs and
+reth-core from the same devnet and uses Reth's vendored JSON-RPC library.
+`scripts/verify-dependency-graph.sh` checks immutable remote revisions, a single
+evm2 runtime and the absence of REVM and external local paths.
 
-Reth starts directly on the upstream branch, with the DogeOS patch queue ported
-on top. Its [patch inventory](https://github.com/DogeOS69/reth/blob/1c35135572cb6799effb7b586b7c1320c9d70df6/UPSTREAM_PATCHES.md)
-records retained hooks, rewind ordering, cancellation, dependency fixes and absorbed
-upstream patches.
-
-The root Cargo patches match upstream's evm2, Alloy, EIPs and reth-core revisions.
-`scripts/verify-dependency-graph.sh` verifies those exact remote sources, one evm2
-runtime and no REVM. It rejects external local-path dependencies. The node also
-pins Reth's vendored JSON-RPC library to the same commit.
-
-All cross-repository Cargo dependencies use immutable Git revisions and the
-lockfile records their resolved sources. No sibling checkouts or local branch
-names are required. The earlier provenance and Phase-B reports in this repository
-describe the pre-experiment baseline, not this branch's source graph.
+The node incorporates two changes from `master`. Direct imports check the body
+against the signed header before caching it (#70, `4e66f687a12b842a2cbc615234aa6b66f302fd99`).
+Network admission verifies the signer and the transaction root over borrowed
+wire bytes before reserving queue space or decoding the full body
+(#71, `c454d9677d99c1b0438be367cbd19408464ab1db`).
 
 ## Kasei fork boundary
 
@@ -63,32 +61,15 @@ baseline; adding this marker does not activate the Kasei EIPs.
   writer; adapt witness test providers to the new proof API.
 - Keep the RocksDB synchronous-write audit, targeting Reth 2.12.1.
 
-Blob/KZG functionality remains disabled. No EIP-8288 activation is introduced.
+Blobs, KZG, BLS12-381, EIP-8288, BAL and EIP-8483 remain disabled.
 
 ## Validation
 
-Rust 1.100.0, macOS:
+Use Rust 1.100.0 and run `cargo fetch --locked` followed by
+`scripts/verify-workspace.sh`. The checks cover source provenance, frozen
+fixtures, RocksDB durability, formatting, all workspace targets, Clippy and
+the no-default-features build. The wire and importer tests cover rejection of
+mismatched bodies followed by delivery of the authentic block.
 
-- Workspace nextest coverage: 274 non-chainspec tests passed. After adapting the
-  upstream latest-fork oracle for an unscheduled final fork, all 39 chainspec tests
-  passed in the targeted rerun (313 distinct tests covered overall).
-- `cargo clippy --locked --workspace --all-targets -- -D warnings`: passed.
-- `cargo check --locked --workspace --no-default-features`: passed.
-- Source-provenance, frozen fixture and workspace formatting checks: passed.
-- Adapter: three spec tests, 10 integration tests and one doctest passed;
-  all-feature Clippy and no-default-features checks passed.
-
-Coverage includes Kasei timestamp validation, before/at/after activation, custom
-config roundtrips, built-in defaults, unchanged frozen fork IDs and genesis hashes,
-import/build/Engine selection, plus existing execution and witness regressions.
-The upstream `ChainSpec::latest_fork_id` assumes the final configured fork is active
-at some point; the reference test now uses its normal fork-ID API at a maximum
-head to handle the explicit `Never` entry. DogeOS already handles `Never` correctly.
-
-Published dependency metadata has no external local paths. Unused root Alloy
-patches, upstream CLI macro deprecations and the pre-existing spike crate's
-unused-dependency notices remain warnings. The previous migration also passed
-all-target compilation and the RocksDB synchronous-write source audit.
-
-The historical upgrade-consistency harness has not been rerun for this branch.
-No live devnet, SBV/zkVM proving run or Kasei EIP activation test is claimed here.
+See PR #72 for results on this revision. These checks do not exercise the
+upgrade-consistency harness, a live devnet or SBV/zkVM proving.
