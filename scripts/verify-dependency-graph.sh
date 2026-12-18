@@ -36,8 +36,8 @@ def single(name, version=None, expected_source=None):
     require(package["source"] == expected_source, f"unexpected {name} source {package['source']}")
 
 
-reth = source("DogeOS69/reth", "fa32b58680dda766737d3a7dc5bd4b8d1cc4e7a0")
-adapter = source("DogeOS69/dogeos-evm2", "bfead26e5c418af4619941332eca2fefb203068a")
+reth = source("DogeOS69/reth", "8ed809bb09e1d782941de36276a59cfba4245c44")
+adapter = source("DogeOS69/dogeos-evm2", "e43f5b85caa013e58338924e37d56eb28535c26e")
 evm2 = source("DogeOS69/evm2", "cf55bc5346fbfe99a1981a874f91d4b8b29d84d0")
 alloy = source("Rimeeeeee/alloy", "d5c05b5ad6db86a38604eff0a8d9728b2ef75411")
 eips = source("Rimeeeeee/eips", "dc2aebc693a67edd80999ce21ef22b5667625330")
