@@ -12,44 +12,44 @@ repository = "https://github.com/DogeOS69/dogeos-reth"
 [workspace.dependencies]
 # Kasei: published DogeOS patch queue on upstream hegota-devnet-0.
 # Full immutable revisions are checked by scripts/verify-dependency-graph.sh.
-reth-ethereum = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-ethereum-cli = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-cli = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-node-builder = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-node-types = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-chainspec = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-chain-state = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-consensus = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-consensus-common = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-ethereum-forks = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-network-peers = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-network = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-network-api = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-eth-wire = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-trie-common = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-evm = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-execution-types = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-engine-primitives = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-engine-local = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-payload-primitives = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-storage-api = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-tasks = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-basic-payload-builder = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-errors = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-execution-cache = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-payload-builder-primitives = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-provider = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-db = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-db-api = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-db-common = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-rpc-convert = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-rpc = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-rpc-builder = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-rpc-eth-api = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-rpc-eth-types = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
+reth-ethereum = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-ethereum-cli = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-cli = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-node-builder = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-node-types = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-chainspec = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-chain-state = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-consensus = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-consensus-common = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-ethereum-forks = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-network-peers = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-network = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-network-api = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-eth-wire = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-trie-common = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-evm = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-execution-types = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-engine-primitives = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-engine-local = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-payload-primitives = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-storage-api = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-tasks = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-basic-payload-builder = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-errors = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-execution-cache = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-payload-builder-primitives = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-provider = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-db = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-db-api = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-db-common = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-rpc-convert = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-rpc = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-rpc-builder = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-rpc-eth-api = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-rpc-eth-types = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
 reth-rpc-traits = { version = "=0.9.0", default-features = false }
-reth-storage-errors = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
-reth-transaction-pool = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", default-features = false }
+reth-storage-errors = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
+reth-transaction-pool = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", default-features = false }
 
 # Match the upstream Hegota dependency family.
 alloy-consensus = { version = "=2.9.0", default-features = false }
@@ -71,7 +71,7 @@ alloy-trie = { version = "=0.9.9", default-features = false }
 alloy-serde = { version = "=2.9.0", default-features = false }
 alloy-transport = { version = "=2.9.0", default-features = false }
 alloy-transport-http = { version = "=2.9.0", default-features = false }
-jsonrpsee = { git = "https://github.com/DogeOS69/reth", rev = "4ae55edeb3fcadf5f09d8e00290ee00c59bd005c", features = ["server"] }
+jsonrpsee = { git = "https://github.com/DogeOS69/reth", rev = "020f4a1b9748abe27be9eb25bb8ce5f08e206a36", features = ["server"] }
 
 # Shared utility dependencies used by DogeOS-owned protocol crates.
 auto_impl = "1"
@@ -122,8 +122,8 @@ dogeos-rpc-types = { path = "crates/dogeos-rpc-types", default-features = false 
 dogeos-scroll-wire = { path = "crates/dogeos-scroll-wire", default-features = false }
 
 # DogeOS execution rules are supplied by the guarded evm2 adapter.
-dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "b6516375720b06dfc7cf3765df978154cde4f249", default-features = false, features = ["reth"] }
-evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "8407f43a95cf9147a099ecc1dfe45215afa59f44", default-features = false }
+dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "ef3fd8576678fe502e4a2fdab8f55f010addf16f", default-features = false, features = ["reth"] }
+evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "84f3fbb9c5d47f8abe13762fa2db8b33ee580103", default-features = false }
 
 [patch.crates-io]
 # reth-core
@@ -167,7 +167,7 @@ alloy-transport-ipc = { git = "https://github.com/Rimeeeeee/alloy", rev = "8455c
 alloy-transport-ws = { git = "https://github.com/Rimeeeeee/alloy", rev = "8455c32b48eded1cf64d255daaa547fc19d22291" }
 alloy-tx-macros = { git = "https://github.com/Rimeeeeee/alloy", rev = "8455c32b48eded1cf64d255daaa547fc19d22291" }
 
+# Unify reth-core's original interpreter source with the DogeOS fee-hook patch.
 [patch."https://github.com/Rimeeeeee/evm2"]
-evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "8407f43a95cf9147a099ecc1dfe45215afa59f44" }
-evm2-macros = { git = "https://github.com/DogeOS69/evm2", rev = "8407f43a95cf9147a099ecc1dfe45215afa59f44" }
-evm2-inspectors = { git = "https://github.com/DogeOS69/evm2", rev = "8407f43a95cf9147a099ecc1dfe45215afa59f44" }
+evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "84f3fbb9c5d47f8abe13762fa2db8b33ee580103" }
+evm2-macros = { git = "https://github.com/DogeOS69/evm2", rev = "84f3fbb9c5d47f8abe13762fa2db8b33ee580103" }
