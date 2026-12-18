@@ -36,14 +36,15 @@ def single(name, version=None, expected_source=None):
     require(package["source"] == expected_source, f"unexpected {name} source {package['source']}")
 
 
-reth = source("DogeOS69/reth", "8ed809bb09e1d782941de36276a59cfba4245c44")
-adapter = source("DogeOS69/dogeos-evm2", "e43f5b85caa013e58338924e37d56eb28535c26e")
-evm2 = source("DogeOS69/evm2", "cf55bc5346fbfe99a1981a874f91d4b8b29d84d0")
-alloy = source("Rimeeeeee/alloy", "d5c05b5ad6db86a38604eff0a8d9728b2ef75411")
-eips = source("Rimeeeeee/eips", "dc2aebc693a67edd80999ce21ef22b5667625330")
-core = source("Rimeeeeee/reth-core", "6aa587c7f23c44e9b3130dbc574617a0fd15a9f8")
+reth = source("DogeOS69/reth", "377898fffe191e990d9bf87b25c880349310f672")
+adapter = source("DogeOS69/dogeos-evm2", "75abe90990d3ce336fa0b984cee55ada753e8d8f")
+evm2 = source("DogeOS69/evm2", "8407f43a95cf9147a099ecc1dfe45215afa59f44")
+alloy = source("Rimeeeeee/alloy", "8455c32b48eded1cf64d255daaa547fc19d22291")
+eips = source("Rimeeeeee/eips", "572c1c070b8d00b07be77802e4a6f9235aa04879")
+core = source("Rimeeeeee/reth-core", "49b9ff3bceda381aa61438667638a44cf46baf2f")
 allowed_git = {
     reth, adapter, evm2, alloy, eips, core,
+    source("paradigmxyz/rust-rocksdb", "8ce1adc5994df1838d17ae5472997f808648405d"),
     source("awslabs/shuttle", "dd6df3cf67a79f2d0a278ef6f121cce5d508251c"),
     source("leanEthereum/leanVM", "c61a17c4349fc810cb3715cf6d7ae71a871da365"),
     source("scroll-tech/da-codec", "54929786434f00efd00431517a332f1ec8ca58d4"),
@@ -55,10 +56,10 @@ single("reth-node-builder", "2.12.1", reth)
 single("dogeos-evm2", expected_source=adapter)
 single("evm2", expected_source=evm2)
 single("evm2-macros", expected_source=evm2)
-single("alloy-consensus", "2.8.0", alloy)
-single("alloy-eips", "2.8.0", alloy)
-single("alloy-eip7928", "0.4.13", eips)
-single("alloy-eip8141", "0.2.0", eips)
+single("alloy-consensus", "2.9.0", alloy)
+single("alloy-eips", "2.9.0", alloy)
+single("alloy-eip7928", "0.4.14", eips)
+single("alloy-eip8141", "0.3.0", eips)
 for package in packages:
     name, selected = package["name"], package["source"]
     require(not re.search(r"(^|[-_])revm($|[-_])", name) and name != "alloy-evm",
