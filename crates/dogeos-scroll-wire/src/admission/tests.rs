@@ -79,6 +79,43 @@ fn changed_body_cannot_poison_delivery_of_the_matching_signed_block() {
 }
 
 #[test]
+fn signed_frame_block_is_delivered_only_with_the_committed_calldata() {
+    use alloy_consensus::TxEip8141;
+    use alloy_eips::{eip2718::Encodable2718, eip8141::Frame};
+
+    let mut tx = TxEip8141 {
+        chain_id: 20,
+        sender: Address::repeat_byte(0xa0),
+        frames: vec![Frame {
+            data: Bytes::from_static(b"call"),
+            ..Default::default()
+        }],
+        ..Default::default()
+    };
+    let mut block = supported_block();
+    block.body.transactions.push(tx.clone().into());
+    assert_eq!(block.body.transactions[0].encoded_2718()[0], 0x06);
+    let expected = block.body.clone();
+    let (config, good) = encode(block);
+    let (mut admission, mut manager) = setup(config, 1);
+
+    let mut changed = ScrollMessage::decode(&mut &good[..]).unwrap();
+    let ScrollMessagePayload::NewBlock(announcement) = &mut changed.payload;
+    tx.frames[0].data = Bytes::from_static(b"Call");
+    announcement.block.body.transactions[0] = tx.into();
+    assert!(matches!(
+        admission.authenticate(changed.encoded()),
+        Err(AdmissionError::TransactionsRoot { .. })
+    ));
+
+    send(&mut admission, good, PeerId::random());
+    assert_eq!(
+        manager.next().now_or_never().unwrap().unwrap().block.body,
+        expected
+    );
+}
+
+#[test]
 fn unsigned_header_fields_and_bad_authority_are_rejected_before_capacity() {
     let (config, good) = signed_message();
     let (mut admission, manager) = setup(config, 1);

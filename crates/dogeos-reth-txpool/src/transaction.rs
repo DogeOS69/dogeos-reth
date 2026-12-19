@@ -26,6 +26,8 @@ pub struct DogeosPooledTransaction<Cons = ScrollTransactionSigned, Pooled = Scro
     inner: EthPooledTransaction<Cons>,
     pooled: core::marker::PhantomData<Pooled>,
     encoded_2718: OnceLock<Bytes>,
+    // Only the pool sees this cap. The signed envelope and payer reservation stay intact.
+    frame_execution_cap: Option<U256>,
 }
 
 impl<Cons: SignedTransaction, Pooled> DogeosPooledTransaction<Cons, Pooled> {
@@ -34,12 +36,36 @@ impl<Cons: SignedTransaction, Pooled> DogeosPooledTransaction<Cons, Pooled> {
             inner: EthPooledTransaction::new(transaction, encoded_length),
             pooled: core::marker::PhantomData,
             encoded_2718: OnceLock::new(),
+            frame_execution_cap: None,
         }
     }
 
     pub fn encoded_2718(&self) -> &Bytes {
         self.encoded_2718
             .get_or_init(|| self.inner.transaction().encoded_2718().into())
+    }
+}
+
+/// Pool transactions whose execution budget can be repriced after frame validation.
+pub trait DogeosPoolTransaction: EthPoolTransaction + ScrollTransaction {
+    /// Canonical envelope bytes used to compute the DA charge.
+    fn da_bytes(&self) -> &Bytes;
+
+    /// Sets the per-gas execution cap after reserving the canonical head's DA fee.
+    fn set_frame_execution_cap(&mut self, cap: U256);
+}
+
+impl<Cons: SignedTransaction, Pooled> DogeosPoolTransaction
+    for DogeosPooledTransaction<Cons, Pooled>
+where
+    Self: EthPoolTransaction + ScrollTransaction,
+{
+    fn da_bytes(&self) -> &Bytes {
+        self.encoded_2718()
+    }
+
+    fn set_frame_execution_cap(&mut self, cap: U256) {
+        self.frame_execution_cap = Some(cap);
     }
 }
 
@@ -88,6 +114,23 @@ where
     fn cost(&self) -> &U256 {
         &self.inner.cost
     }
+    fn frame_validation(&self) -> Option<&Arc<reth_transaction_pool::validate::FrameValidation>> {
+        self.inner.frame_validation.as_ref()
+    }
+    fn set_frame_validation(
+        &mut self,
+        metadata: Arc<reth_transaction_pool::validate::FrameValidation>,
+    ) -> Result<(), &'static str> {
+        if !self.is_eip8141()
+            || metadata.sender != self.sender()
+            || metadata.sender_nonce != self.nonce()
+        {
+            return Err("frame validation metadata sender or nonce mismatch");
+        }
+        self.inner.cost = metadata.max_cost;
+        self.inner.frame_validation = Some(metadata);
+        Ok(())
+    }
 
     fn encoded_length(&self) -> usize {
         self.inner.encoded_length
@@ -111,6 +154,16 @@ where
     Cons: Transaction,
     Pooled: core::fmt::Debug + Send + Sync + 'static,
 {
+    fn frame_transaction(&self) -> Option<&alloy_consensus::TxEip8141> {
+        self.inner.frame_transaction()
+    }
+    fn max_fee_per_gas_u256(&self) -> U256 {
+        self.frame_execution_cap
+            .unwrap_or_else(|| self.inner.max_fee_per_gas_u256())
+    }
+    fn max_priority_fee_per_gas_u256(&self) -> Option<U256> {
+        self.inner.max_priority_fee_per_gas_u256()
+    }
     fn chain_id(&self) -> Option<u64> {
         self.inner.chain_id()
     }
@@ -124,7 +177,7 @@ where
         self.inner.gas_price()
     }
     fn max_fee_per_gas(&self) -> u128 {
-        self.inner.max_fee_per_gas()
+        self.max_fee_per_gas_u256().saturating_to()
     }
     fn max_priority_fee_per_gas(&self) -> Option<u128> {
         self.inner.max_priority_fee_per_gas()
@@ -136,7 +189,7 @@ where
         self.inner.priority_fee_or_price()
     }
     fn effective_gas_price(&self, base_fee: Option<u64>) -> u128 {
-        self.inner.effective_gas_price(base_fee)
+        self.effective_gas_price_u256(base_fee).saturating_to()
     }
     fn is_dynamic_fee(&self) -> bool {
         self.inner.is_dynamic_fee()
@@ -169,6 +222,11 @@ where
     Cons: SignedTransaction + From<Pooled>,
     Pooled: SignedTransaction + TryFrom<Cons, Error: core::error::Error>,
 {
+    fn validate_eip8141_structure(
+        &self,
+    ) -> Result<(), alloy_consensus::transaction::TxEip8141ValidationError> {
+        self.frame_transaction().map_or(Ok(()), |tx| tx.validate())
+    }
     fn take_blob(&mut self) -> EthBlobTransactionSidecar {
         EthBlobTransactionSidecar::None
     }

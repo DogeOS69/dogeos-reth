@@ -110,6 +110,7 @@ impl CodeWitnessHandle {
         CodeWitnessInspector {
             handle: self.clone(),
             pending_access: None,
+            recovered_signer: None,
         }
     }
 
@@ -165,6 +166,7 @@ impl CodeWitnessHandle {
 pub struct CodeWitnessInspector {
     handle: CodeWitnessHandle,
     pending_access: Option<Address>,
+    recovered_signer: Option<Address>,
 }
 
 impl CodeWitnessInspector {
@@ -245,6 +247,13 @@ impl Inspector<DogeOSTypes> for CodeWitnessInspector {
             return;
         }
         meter.steps = meter.steps.saturating_add(1);
+        if interp.opcode() == op::SETSELFDELEGATE
+            && interp.host().feature(evm2::EvmFeatures::EIP7851)
+        {
+            // The marker is applied after execution, so reserve it before the write. This is
+            // conservative for failed, repeated or reverted operations, like EIP-7702 above.
+            meter.reserve(23);
+        }
         self.pending_access = match interp.opcode() {
             op::EXTCODESIZE | op::EXTCODECOPY => interp
                 .stack()
@@ -285,12 +294,20 @@ impl Inspector<DogeOSTypes> for CodeWitnessInspector {
         }
         None
     }
+    fn ecrecover(&mut self, address: Address, _: B256, _: bool) {
+        self.recovered_signer = Some(address);
+    }
     fn call_end(
         &mut self,
-        _: &mut Interpreter<'_, '_, DogeOSTypes>,
+        interp: &mut Interpreter<'_, '_, DogeOSTypes>,
         message: &Message<DogeOSTypes>,
         _: &mut MessageResult<DogeOSTypes>,
     ) {
+        if let Some(address) = self.recovered_signer.take() {
+            // EIP-8151 has already loaded the recovered account's code, even if the
+            // signature is rejected. Observe it before the caller can revert or replace it.
+            self.account_code(interp.host(), address);
+        }
         self.handle.lock().record(
             message.code.hash_slow(),
             message.code.original_byte_slice().len(),
@@ -380,6 +397,48 @@ mod tests {
         ))
         .unwrap()
         .result
+    }
+
+    #[test]
+    fn kasei_ecrecover_rejects_contract_signers_and_meters_their_code() {
+        let key = k256::ecdsa::SigningKey::from_slice(&[0x11; 32]).unwrap();
+        let recovered =
+            Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+        let digest = [0x42; 32];
+        let (signature, recovery_id) = key.sign_prehash_recoverable(&digest);
+        let mut input = vec![0; 128];
+        input[..32].copy_from_slice(&digest);
+        input[63] = 27 + recovery_id.to_byte();
+        input[64..].copy_from_slice(&signature.to_bytes());
+        for spec in [DogeOSSpecId::TSUKI_V2, DogeOSSpecId::KASEI] {
+            let mut db = InMemoryDB::default();
+            insert(&mut db, recovered, vec![op::STOP; 1024]);
+            let meter = CodeWitnessHandle::new(1023, u64::MAX);
+            meter.begin_transaction();
+            let mut evm =
+                ScrollEvmFactory.create_evm_with_inspector(&mut db, env(spec), meter.inspector());
+            let result = evm
+                .transact(&transaction(
+                    TxLegacy {
+                        to: address(1).into(),
+                        gas_limit: 100_000,
+                        input: input.clone().into(),
+                        ..Default::default()
+                    },
+                    address(0xa0),
+                ))
+                .unwrap()
+                .result;
+            assert!(result.is_success());
+            if spec == DogeOSSpecId::KASEI {
+                assert!(result.output.is_empty());
+                assert_eq!(meter.transaction_code_bytes(), 1024);
+                assert_eq!(meter.exceeded(), Some(CodeWitnessLimit::CodeBytes));
+            } else {
+                assert_eq!(result.output.as_ref(), recovered.into_word().as_slice());
+                assert_eq!(meter.exceeded(), None);
+            }
+        }
     }
 
     #[test]

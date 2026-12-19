@@ -118,6 +118,10 @@ where
         self.inner.on_canonical_state_change(update);
     }
 
+    fn revalidate_frame_transactions(&self) -> impl Future<Output = ()> + Send {
+        self.inner.revalidate_frame_transactions()
+    }
+
     fn update_accounts(&self, accounts: Vec<ChangedAccount>) {
         self.inner.update_accounts(accounts);
     }

@@ -6,8 +6,8 @@ use dogeos_protocol_types::{ScrollTransactionInfo, ScrollTxEnvelope};
 use serde::{Deserialize, Serialize};
 
 mod request;
+pub(crate) use request::BLOB_REQUEST_UNSUPPORTED;
 pub use request::ScrollTransactionRequest;
-pub(crate) use request::{BLOB_REQUEST_UNSUPPORTED, FRAME_REQUEST_UNSUPPORTED};
 
 /// RPC transaction preserving Scroll L1-message JSON fields.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Deref, derive_more::DerefMut)]

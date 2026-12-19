@@ -1,11 +1,10 @@
+use crate::DogeosPoolTransaction;
 use alloy_consensus::BlockHeader;
-use alloy_eips::Encodable2718;
 use alloy_primitives::{B256, U256};
 use dogeos_evm2::l1block::{L1_GAS_PRICE_ORACLE_ADDRESS, L1BlockInfo};
 use dogeos_hardforks::DogeosHardforks;
-use dogeos_protocol_types::ScrollTransaction;
 use dogeos_reth_evm::{
-    RethL1BlockInfo, compute_compressed_size, compute_compression_ratio,
+    RethL1BlockInfo, compute_compressed_size, compute_compression_ratio, frame_execution_fee_cap,
     spec_id_at_timestamp_and_number,
 };
 use parking_lot::{Mutex, RwLock};
@@ -17,8 +16,8 @@ use reth_primitives_traits::{
 use reth_storage_api::{AccountReader, BlockReaderIdExt, StateProviderFactory};
 use reth_storage_errors::provider::ProviderError;
 use reth_transaction_pool::{
-    EthPoolTransaction, EthTransactionValidator, TransactionOrigin, TransactionValidationOutcome,
-    TransactionValidator,
+    EthTransactionValidator, TransactionOrigin, TransactionValidationOutcome, TransactionValidator,
+    validate::ValidTransaction,
 };
 use std::sync::Arc;
 use thiserror::Error;
@@ -294,7 +293,7 @@ impl<Client, Tx, Evm> DogeosTransactionValidator<Client, Tx, Evm> {
         }
     }
 
-    /// Constructs a development-mode validator with L1 fee checking explicitly disabled.
+    /// Disables ordinary sender DA checks in development mode. Approved frames still reserve DA.
     pub fn disabled(inner: EthTransactionValidator<Client, Tx, Evm>) -> Self {
         enable_prague_pool_rules(&inner);
         Self {
@@ -333,8 +332,8 @@ impl<Client, Tx, Evm> DogeosTransactionValidator<Client, Tx, Evm> {
 
 impl<Client, Tx, Evm> DogeosTransactionValidator<Client, Tx, Evm>
 where
-    Client: ChainSpecProvider<ChainSpec: DogeosHardforks> + StateProviderFactory,
-    Tx: EthPoolTransaction + ScrollTransaction,
+    Client: ChainSpecProvider<ChainSpec: DogeosHardforks> + BlockReaderIdExt + StateProviderFactory,
+    Tx: DogeosPoolTransaction,
     Evm: reth_evm::ConfigureEvm,
 {
     pub fn validate_one(
@@ -357,7 +356,11 @@ where
         origin: TransactionOrigin,
         transaction: Tx,
     ) -> TransactionValidationOutcome<Tx> {
-        if transaction.is_eip4844() {
+        if transaction.is_eip4844()
+            || transaction
+                .blob_versioned_hashes()
+                .is_some_and(|hashes| !hashes.is_empty())
+        {
             return TransactionValidationOutcome::Invalid(
                 transaction,
                 InvalidTransactionError::Eip4844Disabled.into(),
@@ -384,34 +387,41 @@ where
         };
 
         let outcome = self.inner.validate_one(origin, transaction);
-        let Some(snapshot) = snapshot else {
+        let Some(valid) = outcome.as_valid_transaction() else {
             return outcome;
         };
-
+        // Pool maintenance and the DA cache follow independent notifications. Use
+        // the exact head that approved the payer, including in development mode
+        // where ordinary sender fee checks and the cache task are disabled.
+        let snapshot = match (valid.transaction().frame_validation(), snapshot) {
+            (Some(metadata), Some(cached)) if metadata.head_hash == cached.head_hash => cached,
+            (Some(metadata), _) => match self.frame_fee_snapshot(metadata.head_hash) {
+                Ok(snapshot) => Arc::new(snapshot),
+                Err(error) => return TransactionValidationOutcome::Error(*valid.hash(), error),
+            },
+            (None, Some(cached)) => cached,
+            (None, None) => return outcome,
+        };
         if let TransactionValidationOutcome::Valid {
             balance,
             state_nonce,
-            transaction: valid_transaction,
+            transaction: mut valid_transaction,
             propagate,
             bytecode_hash,
             authorities,
         } = outcome
         {
-            let mut encoded = Vec::with_capacity(valid_transaction.transaction().encoded_length());
-            valid_transaction
-                .transaction()
-                .clone_into_consensus()
-                .encode_2718(&mut encoded);
+            let encoded = valid_transaction.transaction().da_bytes();
             let compression = (
                 compute_compression_ratio(valid_transaction.transaction().input()),
-                compute_compressed_size(&encoded),
+                compute_compressed_size(encoded),
             );
             let chain_spec = self.chain_spec();
             let l1_data_fee = match snapshot.l1_block_info.l1_tx_data_fee(
                 chain_spec.as_ref(),
                 snapshot.timestamp,
                 snapshot.number,
-                &encoded,
+                encoded,
                 Some(compression),
                 false,
             ) {
@@ -423,33 +433,46 @@ where
                     );
                 }
             };
-            let maximum = if chain_spec.is_tsuki_active_at_timestamp(snapshot.timestamp) {
-                MAX_ROLLUP_FEE_TSUKI
+            // DA is inside the signed payer budget. Never add it to the sender's cost.
+            if let ValidTransaction::Valid(tx) = &mut valid_transaction
+                && let Some(frame) = tx.frame_transaction()
+            {
+                let Some(cap) = frame_execution_fee_cap(frame, l1_data_fee) else {
+                    return TransactionValidationOutcome::Error(
+                        *tx.hash(),
+                        "frame budget cannot cover the current DA fee".into(),
+                    );
+                };
+                tx.set_frame_execution_cap(cap);
             } else {
-                MAX_ROLLUP_FEE_PRE_TSUKI
-            };
-            if l1_data_fee >= maximum {
-                return TransactionValidationOutcome::Invalid(
-                    valid_transaction.into_transaction(),
-                    InvalidTransactionError::GasUintOverflow.into(),
-                );
-            }
-            let required = valid_transaction
-                .transaction()
-                .cost()
-                .saturating_add(l1_data_fee);
-            if required > balance {
-                return TransactionValidationOutcome::Invalid(
-                    valid_transaction.into_transaction(),
-                    InvalidTransactionError::InsufficientFunds(
-                        GotExpected {
-                            got: balance,
-                            expected: required,
-                        }
+                let maximum = if chain_spec.is_tsuki_active_at_timestamp(snapshot.timestamp) {
+                    MAX_ROLLUP_FEE_TSUKI
+                } else {
+                    MAX_ROLLUP_FEE_PRE_TSUKI
+                };
+                if l1_data_fee >= maximum {
+                    return TransactionValidationOutcome::Invalid(
+                        valid_transaction.into_transaction(),
+                        InvalidTransactionError::GasUintOverflow.into(),
+                    );
+                }
+                let required = valid_transaction
+                    .transaction()
+                    .cost()
+                    .saturating_add(l1_data_fee);
+                if required > balance {
+                    return TransactionValidationOutcome::Invalid(
+                        valid_transaction.into_transaction(),
+                        InvalidTransactionError::InsufficientFunds(
+                            GotExpected {
+                                got: balance,
+                                expected: required,
+                            }
+                            .into(),
+                        )
                         .into(),
-                    )
-                    .into(),
-                );
+                    );
+                }
             }
             return TransactionValidationOutcome::Valid {
                 balance,
@@ -461,6 +484,22 @@ where
             };
         }
         outcome
+    }
+
+    fn frame_fee_snapshot(
+        &self,
+        hash: B256,
+    ) -> Result<DogeosL1FeeSnapshot, Box<dyn std::error::Error + Send + Sync>> {
+        let header = self
+            .client()
+            .header(hash)?
+            .ok_or(ProviderError::HeaderNotFound(hash.into()))?;
+        Ok(DogeosL1FeeSnapshot::load_for_head(
+            self.client(),
+            hash,
+            header.timestamp(),
+            header.number(),
+        )?)
     }
 
     /// Reconciles the fee cache with the provider's latest sealed canonical head.
@@ -591,7 +630,7 @@ where
 impl<Client, Tx, Evm> TransactionValidator for DogeosTransactionValidator<Client, Tx, Evm>
 where
     Client: ChainSpecProvider<ChainSpec: DogeosHardforks> + BlockReaderIdExt + StateProviderFactory,
-    Tx: EthPoolTransaction + ScrollTransaction,
+    Tx: DogeosPoolTransaction,
     Evm: reth_evm::ConfigureEvm,
 {
     type Transaction = Tx;
@@ -605,6 +644,8 @@ where
         self.validate_one(origin, transaction)
     }
 
+    // Deliberately keep frame_validation_context at its default None. DA oracle reads are
+    // outside the upstream frame inspector's dependency set, so every new head must revalidate.
     fn on_new_head_block(&self, block: &SealedBlock<Self::Block>) {
         self.inner.on_new_head_block(block);
     }

@@ -213,7 +213,7 @@ where
         if !require_l1_data_gas_fee {
             tracing::info!(
                 target: "reth::txpool",
-                "DogeOS L1 fee enforcement disabled in development mode"
+                "DogeOS sender DA checks disabled in development mode"
             );
         }
         let l1_fee_notifications =
@@ -230,7 +230,8 @@ where
                 .kzg_settings(ctx.kzg_settings()?)
                 .with_local_transactions_config(pool_config.local_transactions_config.clone())
                 .with_max_tx_input_bytes(ctx.chain_spec().config.max_tx_payload_bytes_per_block)
-                .build(blob_store.clone());
+                .build(blob_store.clone())
+                .with_frame_validation();
         let validator = match l1_fee_snapshot {
             Some(snapshot) => DogeosTransactionValidator::new(inner, snapshot),
             None => DogeosTransactionValidator::disabled(inner),
@@ -1033,6 +1034,138 @@ mod tests {
                 InvalidTransactionError::SignerAccountHasBytecode
             ))
         ));
+    }
+
+    fn sponsored_frame_fixture(
+        active: bool,
+    ) -> (Arc<DogeosChainSpec>, alloy_consensus::TxEip8141, Address) {
+        use alloy_consensus::TxEip8141;
+        use alloy_eips::eip8141::{Frame, FrameLimits, FrameMode, TransactionFees};
+        use dogeos_evm2::l1block::{
+            L1_BASE_FEE_SLOT, L1_COMMIT_SCALAR_SLOT, L1_GAS_PRICE_ORACLE_ADDRESS,
+            TX_L1_FEE_PRECISION_U256,
+        };
+
+        let sender = Address::repeat_byte(0xa0);
+        let payer = Address::repeat_byte(0xb0);
+
+        let mut genesis = DOGEOS_MAINNET.genesis().clone();
+        for (address, scope, balance) in [
+            (sender, 2, U256::ZERO),
+            (payer, 1, U256::from(1_000_000_000_000_000_000u64)),
+        ] {
+            genesis.alloc.insert(
+                address,
+                GenesisAccount {
+                    balance,
+                    code: Some(Bytes::from(vec![0x60, scope, 0x5f, 0x5f, 0xaa])),
+                    ..Default::default()
+                },
+            );
+        }
+        let storage = genesis
+            .alloc
+            .get_mut(&L1_GAS_PRICE_ORACLE_ADDRESS)
+            .unwrap()
+            .storage
+            .get_or_insert_default();
+        storage.insert(L1_BASE_FEE_SLOT.into(), U256::ONE.into());
+        storage.insert(
+            L1_COMMIT_SCALAR_SLOT.into(),
+            TX_L1_FEE_PRECISION_U256.into(),
+        );
+        let chain_spec = Arc::new(
+            DogeosChainSpecBuilder::dogeos_mainnet()
+                .genesis(genesis)
+                .with_fork(
+                    DogeosHardfork::Kasei,
+                    if active {
+                        ForkCondition::Timestamp(0)
+                    } else {
+                        ForkCondition::Never
+                    },
+                )
+                .build(DOGEOS_MAINNET.config),
+        );
+        let frame = |address, flags| Frame {
+            mode: FrameMode::Verify,
+            target: address,
+            flags,
+            limits: FrameLimits {
+                execution: 50_000,
+                state: 0,
+            },
+            ..Default::default()
+        };
+        let payload = TxEip8141 {
+            chain_id: chain_spec.chain().id(),
+            sender,
+            frames: vec![frame(sender.into(), 2), frame(payer.into(), 1)],
+            fees: TransactionFees {
+                max_fee: U256::from(1_000_000_000_000_000u64),
+                max_priority_fee_per_gas: U256::ONE,
+            },
+            ..Default::default()
+        };
+        (chain_spec, payload, payer)
+    }
+
+    fn pooled_frame(tx: alloy_consensus::TxEip8141) -> DogeosPooledTransaction {
+        let sender = tx.sender;
+        let signed: ScrollTransactionSigned = tx.into();
+        let len = signed.encode_2718_len();
+        DogeosPooledTransaction::new(Recovered::new_unchecked(signed, sender), len)
+    }
+
+    #[test]
+    fn kasei_frame_pool_uses_payer_for_execution_and_da() {
+        for active in [false, true] {
+            let (chain_spec, mut payload, payer) = sponsored_frame_fixture(active);
+            let provider = initialize_native_v2(Arc::clone(&chain_spec));
+            let snapshot = DogeosL1FeeSnapshot::load_latest(&provider).unwrap();
+            let evm_config = ScrollEvmConfig::dogeos(Arc::clone(&chain_spec));
+            let inner = EthTransactionValidatorBuilder::new(provider.clone(), evm_config.clone())
+                .no_eip4844()
+                .build(InMemoryBlobStore::default())
+                .with_frame_validation();
+            let validator = DogeosTransactionValidator::new(inner, snapshot);
+            let outcome =
+                validator.validate_one(TransactionOrigin::External, pooled_frame(payload.clone()));
+            if !active {
+                assert!(!outcome.is_valid());
+                continue;
+            }
+            assert!(
+                outcome.is_valid(),
+                "sponsored frame must enter pool: {outcome:?}"
+            );
+            let valid = outcome.as_valid_transaction().unwrap();
+            let metadata = valid.transaction().frame_validation().unwrap();
+            assert_eq!(metadata.payer, payer);
+            assert_eq!(metadata.sender_balance, U256::ZERO);
+            assert_eq!(metadata.max_cost, payload.fees.max_fee);
+            validate_code_witness(
+                &provider,
+                &evm_config,
+                valid.transaction(),
+                Default::default(),
+            )
+            .unwrap();
+
+            payload.fees.max_fee = U256::ZERO;
+            assert!(
+                !validator
+                    .validate_one(TransactionOrigin::External, pooled_frame(payload.clone()))
+                    .is_valid()
+            );
+            payload.fees.max_fee = U256::from(1_000_000_000_000_000u64);
+            payload.blob_versioned_hashes = vec![B256::repeat_byte(1)];
+            assert!(
+                !validator
+                    .validate_one(TransactionOrigin::External, pooled_frame(payload))
+                    .is_valid()
+            );
+        }
     }
 
     #[test]

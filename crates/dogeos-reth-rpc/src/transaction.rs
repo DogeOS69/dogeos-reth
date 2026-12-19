@@ -3,11 +3,11 @@ use alloy_consensus::{
     error::ValueError,
     transaction::{Recovered, TxHashRef},
 };
-use alloy_primitives::{Address, Bytes, Signature};
+use alloy_primitives::{Address, Bytes, Signature, U256};
 use alloy_rpc_types_eth::TransactionInfo;
 use dogeos_evm2::{DogeOSEnvelope, DogeOSTransaction, L1FeeInputs};
 use dogeos_protocol_types::{ScrollAdditionalInfo, ScrollTransactionInfo, ScrollTxEnvelope};
-use dogeos_reth_evm::{ScrollEvmConfig, TX_L1_FEE_PRECISION_U256};
+use dogeos_reth_evm::{ScrollEvmConfig, TX_L1_FEE_PRECISION_U256, frame_execution_fee_cap};
 use dogeos_reth_primitives::ScrollReceipt;
 use dogeos_rpc_types::{Scroll, ScrollRpcTransaction, ScrollTransactionRequest};
 use evm2::ethereum::TxEnvelope;
@@ -68,6 +68,13 @@ where
     }
 }
 
+/// Reconstructs GASPRICE from the Frame escrow before unused gas is refunded.
+pub(super) fn frame_gas_price(tx: &ScrollTxEnvelope, base_fee: u64, l1_fee: U256) -> Option<U256> {
+    let frame = tx.as_eip8141()?;
+    let price = U256::from(base_fee).saturating_add(frame.fees.max_priority_fee_per_gas);
+    Some(price.min(frame_execution_fee_cap(frame, l1_fee)?))
+}
+
 /// Converts a consensus Scroll transaction into its RPC response representation.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScrollRpcTxConverter;
@@ -83,10 +90,15 @@ impl RpcTxConverter<ScrollTxEnvelope, ScrollRpcTransaction, ScrollTransactionInf
         signer: Address,
         tx_info: ScrollTransactionInfo,
     ) -> Result<ScrollRpcTransaction, Self::Err> {
-        Ok(ScrollRpcTransaction::from_transaction(
-            Recovered::new_unchecked(tx, signer),
-            tx_info,
-        ))
+        let mut rpc =
+            ScrollRpcTransaction::from_transaction(Recovered::new_unchecked(tx, signer), tx_info);
+        if let Some(base_fee) = tx_info.inner.base_fee
+            && let Some(price) =
+                frame_gas_price(rpc.as_ref(), base_fee, tx_info.additional_info.l1_fee)
+        {
+            rpc.inner.effective_gas_price = Some(price);
+        }
+        Ok(rpc)
     }
 }
 
@@ -119,7 +131,7 @@ impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvCo
         request: ScrollTransactionRequest,
         evm_env: &EvmEnvFor<ScrollEvmConfig>,
     ) -> Result<Recovered<DogeOSTransaction>, Self::Error> {
-        if request.is_frame_request() {
+        if request.is_frame_request() && !evm_env.spec.enables(dogeos_evm2::DogeOSSpecId::KASEI) {
             return Err(EthApiError::InvalidParams(
                 "frame transactions are not supported before Kasei".into(),
             ));
@@ -137,10 +149,13 @@ impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvCo
             TxEnvelope::Eip2930(tx) => DogeOSEnvelope::Eip2930(tx),
             TxEnvelope::Eip1559(tx) => DogeOSEnvelope::Eip1559(tx),
             TxEnvelope::Eip7702(tx) => DogeOSEnvelope::Eip7702(tx),
-            TxEnvelope::Eip8141(_) => {
-                return Err(EthApiError::InvalidParams(
-                    "frame transactions are not supported before Kasei".into(),
-                ));
+            TxEnvelope::Eip8141(tx) => {
+                if !tx.blob_versioned_hashes.is_empty() {
+                    return Err(EthApiError::InvalidParams(
+                        "blob transactions are not supported".into(),
+                    ));
+                }
+                DogeOSEnvelope::Eip8141(tx)
             }
             TxEnvelope::Eip4844(_) => {
                 return Err(EthApiError::InvalidParams(
@@ -192,7 +207,6 @@ pub fn dogeos_rpc_converter<Provider>(provider: Provider) -> DogeosRpcConverter<
 mod tests {
     use super::*;
     use alloy_consensus::{SignableTransaction, TxLegacy};
-    use alloy_primitives::U256;
 
     #[test]
     fn sim_converter_reports_blob_requests_as_unsupported() {
@@ -208,7 +222,7 @@ mod tests {
     }
 
     #[test]
-    fn frame_requests_are_rejected_by_call_and_simulation() {
+    fn frame_calls_are_rejected_before_kasei() {
         use dogeos_chainspec::DOGEOS_MAINNET;
         use reth_chainspec::EthChainSpec;
         use reth_evm::ConfigureEvm;
@@ -226,12 +240,36 @@ mod tests {
                 error.to_string(),
                 "frame transactions are not supported before Kasei"
             );
-            let error = ScrollSimTxConverter.convert_sim_tx(request).unwrap_err();
-            assert_eq!(
-                error.to_string(),
-                "frame transactions are not supported before Kasei"
-            );
         }
+    }
+
+    #[test]
+    fn frame_requests_convert_at_kasei_without_outer_signatures() {
+        let payload = alloy_consensus::TxEip8141 {
+            chain_id: 20,
+            sender: Address::repeat_byte(0xa0),
+            frames: vec![alloy_eips::eip8141::Frame::default()],
+            ..Default::default()
+        };
+        let request: ScrollTransactionRequest =
+            dogeos_protocol_types::ScrollTypedTransaction::Eip8141(payload.clone()).into();
+        let env = dogeos_reth_evm::ScrollEvmEnv::new(
+            dogeos_evm2::DogeOSSpecId::KASEI,
+            Default::default(),
+            20,
+        );
+        let converted = ScrollTxEnvConverter
+            .convert_tx_env(request.clone(), &env)
+            .unwrap();
+        assert_eq!(converted.signer(), payload.sender);
+        assert!(matches!(
+            converted.inner().envelope,
+            DogeOSEnvelope::Eip8141(_)
+        ));
+        assert!(matches!(
+            ScrollSimTxConverter.convert_sim_tx(request).unwrap(),
+            ScrollTxEnvelope::Eip8141(_)
+        ));
     }
 
     #[test]
