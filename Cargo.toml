@@ -122,7 +122,7 @@ dogeos-rpc-types = { path = "crates/dogeos-rpc-types", default-features = false 
 dogeos-scroll-wire = { path = "crates/dogeos-scroll-wire", default-features = false }
 
 # DogeOS execution rules are supplied by the guarded evm2 adapter.
-dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "d9281371ff7a434a02e4e539044f1493e81bfda7", default-features = false, features = ["reth"] }
+dogeos-evm2 = { git = "https://github.com/DogeOS69/dogeos-evm2", rev = "b6516375720b06dfc7cf3765df978154cde4f249", default-features = false, features = ["reth"] }
 evm2 = { git = "https://github.com/DogeOS69/evm2", rev = "8407f43a95cf9147a099ecc1dfe45215afa59f44", default-features = false }
 
 [patch.crates-io]

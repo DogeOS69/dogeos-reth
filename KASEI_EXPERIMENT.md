@@ -15,7 +15,7 @@ used by this branch. Branch names identify the PR stack for reviewers.
 | --- | --- | --- |
 | `dogeos-reth` | `codex/phase-b-reth-evm2-v2.11.0` | PR base `59532f9005a68c184d772dcdbe16d6925f5cef76` |
 | `reth` | `codex/kasei-hegota` | `4ae55edeb3fcadf5f09d8e00290ee00c59bd005c` |
-| `dogeos-evm2` | `codex/kasei-experiment` | `d9281371ff7a434a02e4e539044f1493e81bfda7` |
+| `dogeos-evm2` | `codex/kasei-experiment` | `b6516375720b06dfc7cf3765df978154cde4f249` |
 | `evm2` | `codex/kasei-pq` | `8407f43a95cf9147a099ecc1dfe45215afa59f44` |
 
 The [Reth patch queue](https://github.com/DogeOS69/reth/blob/4ae55edeb3fcadf5f09d8e00290ee00c59bd005c/UPSTREAM_PATCHES.md)
