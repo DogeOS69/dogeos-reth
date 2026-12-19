@@ -47,7 +47,7 @@ pub use base_fee::{
     max_l2_base_fee_at_timestamp, next_block_base_fee_with_overhead,
 };
 mod l1;
-pub use l1::RethL1BlockInfo;
+pub use l1::{RethL1BlockInfo, frame_execution_fee_cap};
 mod spec;
 pub use spec::spec_id_at_timestamp_and_number;
 mod system_caller;

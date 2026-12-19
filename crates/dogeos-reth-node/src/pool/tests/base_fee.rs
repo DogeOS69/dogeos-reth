@@ -55,15 +55,7 @@ fn fixture_with(
         },
     );
     let chain_spec = Arc::new(builder.genesis(genesis).build(DOGEOS_DEV.config));
-    let (factory, writer) = create_test_provider_factory_with_node_types_and_in_memory_state_writer::<
-        DogeosNodeTypes,
-    >(chain_spec.clone());
-    init_genesis_with_settings(&factory, StorageSettings::v2()).unwrap();
-    let writer = CanonicalInMemoryStateWriter::new(factory.chain_info_headers().unwrap(), writer);
-    let provider = BlockchainProvider::with_canonical_in_memory_state(
-        factory,
-        writer.canonical_in_memory_state().clone(),
-    );
+    let (provider, writer) = provider_with_writer(chain_spec.clone());
     let validator =
         EthTransactionValidatorBuilder::new(provider.clone(), ScrollEvmConfig::dogeos(chain_spec))
             .no_eip4844()
@@ -79,6 +71,24 @@ fn fixture_with(
         Default::default(),
     );
     (provider, writer, pool, task)
+}
+
+fn provider_with_writer(
+    chain_spec: Arc<DogeosChainSpec>,
+) -> (
+    NativeProvider,
+    CanonicalInMemoryStateWriter<DogeosPrimitives>,
+) {
+    let (factory, writer) = create_test_provider_factory_with_node_types_and_in_memory_state_writer::<
+        DogeosNodeTypes,
+    >(chain_spec);
+    init_genesis_with_settings(&factory, StorageSettings::v2()).unwrap();
+    let writer = CanonicalInMemoryStateWriter::new(factory.chain_info_headers().unwrap(), writer);
+    let provider = BlockchainProvider::with_canonical_in_memory_state(
+        factory,
+        writer.canonical_in_memory_state().clone(),
+    );
+    (provider, writer)
 }
 
 fn block(
@@ -596,4 +606,104 @@ async fn reorg_reinserts_mined_transaction_with_the_new_head_fee() {
     assert_eq!(pool.pool_size().pending, 1);
     maintenance.abort();
     validator.abort();
+}
+
+#[tokio::test]
+async fn frame_priority_and_eligibility_follow_the_approved_heads_da_fee() {
+    use dogeos_evm2::l1block::{L1_BASE_FEE_SLOT, L1_GAS_PRICE_ORACLE_ADDRESS};
+    use reth_transaction_pool::{BestTransactionsAttributes, Priority, TransactionOrdering};
+
+    let (spec, mut frame, _) = sponsored_frame_fixture(true);
+    let base = spec.genesis_header().base_fee_per_gas().unwrap();
+    let (provider, mut writer) = provider_with_writer(spec.clone());
+    let inner = || {
+        EthTransactionValidatorBuilder::new(provider.clone(), ScrollEvmConfig::dogeos(spec.clone()))
+            .no_eip4844()
+            .build(InMemoryBlobStore::default())
+            .with_frame_validation()
+    };
+    let validator = DogeosTransactionValidator::new(
+        inner(),
+        DogeosL1FeeSnapshot::load_latest(&provider).unwrap(),
+    );
+    let ordering = CoinbaseTipOrdering::default();
+    let pool = Pool::new(
+        DogeosValidationExecutor::new(validator, 8, 0),
+        ordering.clone(),
+        InMemoryBlobStore::default(),
+        Default::default(),
+    );
+    let info = BlockInfo {
+        last_seen_block_hash: spec.genesis_hash(),
+        block_gas_limit: GAS_LIMIT,
+        pending_basefee: base,
+        ..Default::default()
+    };
+    pool.set_block_info(info);
+
+    // The budget buys exactly three wei of tip per gas before DA. The small
+    // positive DA charge consumes part of the last wei per gas, leaving two.
+    frame.fees.max_priority_fee_per_gas = U256::from(10);
+    frame.fees.max_fee = U256::from(base + 3) * U256::from(frame.gas_limit());
+    let tx = pooled_frame(frame);
+    // Development nodes have no fee cache, but approved frames pay the same DA.
+    let dev = DogeosTransactionValidator::disabled(inner())
+        .validate_one(TransactionOrigin::External, tx.clone());
+    assert_eq!(
+        ordering.priority(dev.as_valid_transaction().unwrap().transaction(), base),
+        Priority::Value(U256::from(2))
+    );
+    let hash = *tx.hash();
+    pool.add_transaction(TransactionOrigin::External, tx)
+        .await
+        .unwrap();
+    let accepted = pool.get(&hash).unwrap();
+    assert_eq!(
+        ordering.priority(&accepted.transaction, base),
+        Priority::Value(U256::from(2))
+    );
+    let eligible = |fee| {
+        pool.best_transactions_with_attributes(BestTransactionsAttributes::base_fee(fee))
+            .next()
+            .map(|tx| *tx.hash())
+    };
+    assert_eq!(eligible(base + 2), Some(hash));
+    assert_eq!(eligible(base + 3), None);
+
+    // Advance the canonical oracle without refreshing the separate fee cache.
+    // Revalidation must read the new head and restore the full tip.
+    let mut next = block(&provider, spec.genesis_hash(), 1, base, GAS_TARGET, 0);
+    Arc::make_mut(&mut next.execution_output).state = BundleState::new(
+        [(
+            L1_GAS_PRICE_ORACLE_ADDRESS,
+            Some(AccountInfo::default()),
+            Some(AccountInfo::default()),
+            [(L1_BASE_FEE_SLOT, (U256::ONE, U256::ZERO))]
+                .into_iter()
+                .collect(),
+        )],
+        [[(
+            L1_GAS_PRICE_ORACLE_ADDRESS,
+            Some(Some(AccountInfo::default())),
+            [(L1_BASE_FEE_SLOT, U256::ONE)],
+        )]],
+        [],
+    );
+    let head = next.recovered_block.hash();
+    commit(&mut writer, vec![next]);
+    pool.set_block_info(BlockInfo {
+        last_seen_block_hash: head,
+        last_seen_block_number: 1,
+        ..info
+    });
+    assert!(!pool.contains(&hash));
+    DogeosPoolMaintenance::new(pool.clone(), provider)
+        .revalidate_frame_transactions()
+        .await;
+    let repriced = pool.get(&hash).unwrap();
+    assert_eq!(
+        ordering.priority(&repriced.transaction, base),
+        Priority::Value(U256::from(3))
+    );
+    assert_eq!(eligible(base + 3), Some(hash));
 }

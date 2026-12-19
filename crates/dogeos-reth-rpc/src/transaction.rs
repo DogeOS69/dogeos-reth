@@ -3,11 +3,11 @@ use alloy_consensus::{
     error::ValueError,
     transaction::{Recovered, TxHashRef},
 };
-use alloy_primitives::{Address, Bytes, Signature};
+use alloy_primitives::{Address, Bytes, Signature, U256};
 use alloy_rpc_types_eth::TransactionInfo;
 use dogeos_evm2::{DogeOSEnvelope, DogeOSTransaction, L1FeeInputs};
 use dogeos_protocol_types::{ScrollAdditionalInfo, ScrollTransactionInfo, ScrollTxEnvelope};
-use dogeos_reth_evm::{ScrollEvmConfig, TX_L1_FEE_PRECISION_U256};
+use dogeos_reth_evm::{ScrollEvmConfig, TX_L1_FEE_PRECISION_U256, frame_execution_fee_cap};
 use dogeos_reth_primitives::ScrollReceipt;
 use dogeos_rpc_types::{Scroll, ScrollRpcTransaction, ScrollTransactionRequest};
 use evm2::ethereum::TxEnvelope;
@@ -68,6 +68,13 @@ where
     }
 }
 
+/// Reconstructs GASPRICE from the Frame escrow before unused gas is refunded.
+pub(super) fn frame_gas_price(tx: &ScrollTxEnvelope, base_fee: u64, l1_fee: U256) -> Option<U256> {
+    let frame = tx.as_eip8141()?;
+    let price = U256::from(base_fee).saturating_add(frame.fees.max_priority_fee_per_gas);
+    Some(price.min(frame_execution_fee_cap(frame, l1_fee)?))
+}
+
 /// Converts a consensus Scroll transaction into its RPC response representation.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct ScrollRpcTxConverter;
@@ -83,10 +90,15 @@ impl RpcTxConverter<ScrollTxEnvelope, ScrollRpcTransaction, ScrollTransactionInf
         signer: Address,
         tx_info: ScrollTransactionInfo,
     ) -> Result<ScrollRpcTransaction, Self::Err> {
-        Ok(ScrollRpcTransaction::from_transaction(
-            Recovered::new_unchecked(tx, signer),
-            tx_info,
-        ))
+        let mut rpc =
+            ScrollRpcTransaction::from_transaction(Recovered::new_unchecked(tx, signer), tx_info);
+        if let Some(base_fee) = tx_info.inner.base_fee
+            && let Some(price) =
+                frame_gas_price(rpc.as_ref(), base_fee, tx_info.additional_info.l1_fee)
+        {
+            rpc.inner.effective_gas_price = Some(price);
+        }
+        Ok(rpc)
     }
 }
 
@@ -195,7 +207,6 @@ pub fn dogeos_rpc_converter<Provider>(provider: Provider) -> DogeosRpcConverter<
 mod tests {
     use super::*;
     use alloy_consensus::{SignableTransaction, TxLegacy};
-    use alloy_primitives::U256;
 
     #[test]
     fn sim_converter_reports_blob_requests_as_unsupported() {

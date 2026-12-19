@@ -82,14 +82,20 @@ fees, tips and DA fees to the beneficiary. The interpreter fee hook is pinned at
 `DogeOS69/evm2` `84f3fbb9c5d47f8abe13762fa2db8b33ee580103`.
 
 Public pool admission executes the authorization prefix against canonical state
-and records the approved payer and fee reservation. It revalidates on new heads:
-the upstream dependency cache does not track DogeOS DA-oracle reads. Existing
-witness policy also counts EIP-8151 code reads and conservatively reserves new
+and records the approved payer and fee reservation. The pool ranks frames and
+checks pending base fees using `floor((max_fee - DA) / reserved_gas)` as the
+execution cap. Each new head triggers revalidation because upstream dependency
+tracking misses the DogeOS DA oracle. Pricing reads the exact head that approved
+the payer even if the fee cache lags behind. Existing witness policy also counts
+EIP-8151 code reads and conservatively reserves new
 self-delegation markers. Full execution is checked again during payload building.
 
 Frame receipts preserve upstream consensus encoding, payer and per-frame results.
 DA fee is metadata in local storage and RPC, not a new consensus receipt field.
-Historical transaction/receipt compact encodings remain unchanged.
+Mined transaction `gasPrice` and receipt `effectiveGasPrice` use the same Kasei
+gas reservation as the pool and report the interpreter's pre-refund GASPRICE.
+Pending transactions retain the envelope estimate. Historical transaction and
+receipt compact encodings remain unchanged.
 
 ## Validation
 
