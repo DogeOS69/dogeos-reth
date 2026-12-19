@@ -4,9 +4,10 @@ use alloy_consensus::BlockHeader;
 use dogeos_reth_evm::{MAX_L2_BASE_FEE, ScrollBaseFeeProvider};
 use evm2::evm::AccountInfo;
 use futures::channel::mpsc;
-use reth_chain_state::{ExecutedBlock, NewCanonicalChain};
+use reth_chain_state::{CanonicalInMemoryStateWriter, ExecutedBlock, NewCanonicalChain};
 use reth_evm::database::StateProviderDatabase;
 use reth_primitives_traits::SealedBlock;
+use reth_provider::test_utils::create_test_provider_factory_with_node_types_and_in_memory_state_writer;
 use reth_storage_api::HeaderProvider;
 use reth_tasks::Runtime;
 use reth_transaction_pool::{
@@ -28,13 +29,23 @@ type TestPool = Pool<
     InMemoryBlobStore,
 >;
 
-fn fixture() -> (NativeProvider, TestPool, tokio::task::JoinHandle<()>) {
+fn fixture() -> (
+    NativeProvider,
+    CanonicalInMemoryStateWriter<DogeosPrimitives>,
+    TestPool,
+    tokio::task::JoinHandle<()>,
+) {
     fixture_with(DogeosChainSpecBuilder::dev())
 }
 
 fn fixture_with(
     builder: DogeosChainSpecBuilder,
-) -> (NativeProvider, TestPool, tokio::task::JoinHandle<()>) {
+) -> (
+    NativeProvider,
+    CanonicalInMemoryStateWriter<DogeosPrimitives>,
+    TestPool,
+    tokio::task::JoinHandle<()>,
+) {
     let mut genesis = DOGEOS_DEV.genesis().clone();
     genesis.alloc.insert(
         SENDER,
@@ -44,7 +55,15 @@ fn fixture_with(
         },
     );
     let chain_spec = Arc::new(builder.genesis(genesis).build(DOGEOS_DEV.config));
-    let provider = initialize_native_v2(chain_spec.clone());
+    let (factory, writer) = create_test_provider_factory_with_node_types_and_in_memory_state_writer::<
+        DogeosNodeTypes,
+    >(chain_spec.clone());
+    init_genesis_with_settings(&factory, StorageSettings::v2()).unwrap();
+    let writer = CanonicalInMemoryStateWriter::new(factory.chain_info_headers().unwrap(), writer);
+    let provider = BlockchainProvider::with_canonical_in_memory_state(
+        factory,
+        writer.canonical_in_memory_state().clone(),
+    );
     let validator =
         EthTransactionValidatorBuilder::new(provider.clone(), ScrollEvmConfig::dogeos(chain_spec))
             .no_eip4844()
@@ -59,7 +78,7 @@ fn fixture_with(
         InMemoryBlobStore::default(),
         Default::default(),
     );
-    (provider, pool, task)
+    (provider, writer, pool, task)
 }
 
 fn block(
@@ -113,11 +132,11 @@ fn block(
     executed
 }
 
-fn commit(provider: &NativeProvider, blocks: Vec<ExecutedBlock<DogeosPrimitives>>) {
-    let state = provider.canonical_in_memory_state();
-    let tip = blocks.last().unwrap().recovered_block.clone_sealed_header();
-    state.update_chain(NewCanonicalChain::Commit { new: blocks });
-    state.set_canonical_head(tip);
+fn commit(
+    writer: &mut CanonicalInMemoryStateWriter<DogeosPrimitives>,
+    blocks: Vec<ExecutedBlock<DogeosPrimitives>>,
+) {
+    writer.update_chain(NewCanonicalChain::Commit { new: blocks });
 }
 
 fn chain(block: &ExecutedBlock<DogeosPrimitives>) -> Arc<Chain<DogeosPrimitives>> {
@@ -197,7 +216,7 @@ fn priced_transaction(provider: &NativeProvider, price: u64) -> DogeosPooledTran
 
 #[tokio::test]
 async fn cap_priced_transaction_is_pending_and_announced_on_startup() {
-    let (provider, pool, validator) = fixture();
+    let (provider, mut writer, pool, validator) = fixture();
     let parent = block(
         &provider,
         provider.chain_spec().genesis_hash(),
@@ -207,7 +226,7 @@ async fn cap_priced_transaction_is_pending_and_announced_on_startup() {
         0,
     );
     let hash = parent.recovered_block.hash();
-    commit(&provider, vec![parent.clone()]);
+    commit(&mut writer, vec![parent.clone()]);
     let header = parent.recovered_block.header();
     let stateless = provider
         .chain_spec()
@@ -259,7 +278,7 @@ async fn cap_priced_transaction_is_pending_and_announced_on_startup() {
 
 #[tokio::test]
 async fn commit_uses_event_state_even_when_provider_is_ahead_and_reorg_changes_overhead() {
-    let (provider, pool, validator) = fixture();
+    let (provider, mut writer, pool, validator) = fixture();
     let genesis = provider.chain_spec().genesis_hash();
     let (events, maintenance) = start(&provider, &pool, 64);
     wait_for_head(&pool, genesis).await;
@@ -275,7 +294,7 @@ async fn commit_uses_event_state_even_when_provider_is_ahead_and_reorg_changes_o
         800_000_000,
     );
     let second_hash = second.recovered_block.hash();
-    commit(&provider, vec![first.clone(), second.clone()]);
+    commit(&mut writer, vec![first.clone(), second.clone()]);
     assert_ne!(
         builder_fee(&provider, first_hash),
         builder_fee(&provider, second_hash)
@@ -310,12 +329,10 @@ async fn commit_uses_event_state_even_when_provider_is_ahead_and_reorg_changes_o
         400_000_000,
     );
     let sibling_hash = sibling.recovered_block.hash();
-    let state = provider.canonical_in_memory_state();
-    state.update_chain(NewCanonicalChain::Reorg {
+    writer.update_chain(NewCanonicalChain::Reorg {
         new: vec![sibling.clone()],
         old: vec![second.clone()],
     });
-    state.set_canonical_head(sibling.recovered_block.clone_sealed_header());
     events
         .unbounded_send(CanonStateNotification::Reorg {
             old: chain(&second),
@@ -334,7 +351,7 @@ async fn commit_uses_event_state_even_when_provider_is_ahead_and_reorg_changes_o
 
 #[tokio::test]
 async fn deep_commit_replaces_stateless_fee_and_preserves_head_fields() {
-    let (provider, pool, validator) = fixture();
+    let (provider, mut writer, pool, validator) = fixture();
     let genesis = provider.chain_spec().genesis_hash();
     let (events, maintenance) = start(&provider, &pool, 1);
     wait_for_head(&pool, genesis).await;
@@ -348,7 +365,7 @@ async fn deep_commit_replaces_stateless_fee_and_preserves_head_fields() {
         0,
     );
     let hash = second.recovered_block.hash();
-    commit(&provider, vec![first, second.clone()]);
+    commit(&mut writer, vec![first, second.clone()]);
     events
         .unbounded_send(CanonStateNotification::Commit {
             new: chain(&second),
@@ -365,7 +382,7 @@ async fn deep_commit_replaces_stateless_fee_and_preserves_head_fields() {
 
 #[tokio::test]
 async fn default_and_non_default_overhead_match_builder_at_target_and_full_gas() {
-    let (provider, pool, validator) = fixture();
+    let (provider, mut writer, pool, validator) = fixture();
     let adapter = DogeosPoolMaintenance::new(pool.clone(), provider.clone());
     let mut parent = provider.chain_spec().genesis_hash();
     let mut number = 0;
@@ -374,7 +391,7 @@ async fn default_and_non_default_overhead_match_builder_at_target_and_full_gas()
             number += 1;
             let head = block(&provider, parent, number, 1_000_000_000, gas_used, overhead);
             parent = head.recovered_block.hash();
-            commit(&provider, vec![head]);
+            commit(&mut writer, vec![head]);
             adapter.set_block_info(BlockInfo {
                 last_seen_block_hash: parent,
                 pending_basefee: u64::MAX,
@@ -393,10 +410,11 @@ async fn default_and_non_default_overhead_match_builder_at_target_and_full_gas()
 async fn pending_fee_applies_tsuki_v2_when_the_next_block_activates_it() {
     // Block 1 is one second before TsukiV2, so its child is the first TsukiV2 block.
     let activation = DOGEOS_DEV.genesis().timestamp + 2;
-    let (provider, pool, validator) = fixture_with(DogeosChainSpecBuilder::dev().with_fork(
-        DogeosHardfork::TsukiV2,
-        ForkCondition::Timestamp(activation),
-    ));
+    let (provider, mut writer, pool, validator) =
+        fixture_with(DogeosChainSpecBuilder::dev().with_fork(
+            DogeosHardfork::TsukiV2,
+            ForkCondition::Timestamp(activation),
+        ));
     let adapter = DogeosPoolMaintenance::new(pool.clone(), provider.clone());
     let head = block(
         &provider,
@@ -408,7 +426,7 @@ async fn pending_fee_applies_tsuki_v2_when_the_next_block_activates_it() {
     );
     let hash = head.recovered_block.hash();
     assert_eq!(head.recovered_block.timestamp(), activation - 1);
-    commit(&provider, vec![head]);
+    commit(&mut writer, vec![head]);
     adapter.set_block_info(BlockInfo {
         last_seen_block_hash: hash,
         pending_basefee: u64::MAX,
@@ -422,7 +440,7 @@ async fn pending_fee_applies_tsuki_v2_when_the_next_block_activates_it() {
 
 #[tokio::test]
 async fn unavailable_head_keeps_previous_fee_then_recovers() {
-    let (provider, pool, validator) = fixture();
+    let (provider, mut writer, pool, validator) = fixture();
     let adapter = DogeosPoolMaintenance::new(pool.clone(), provider.clone());
     let unknown = BlockInfo {
         last_seen_block_hash: B256::repeat_byte(0xff),
@@ -449,7 +467,7 @@ async fn unavailable_head_keeps_previous_fee_then_recovers() {
         400_000_000,
     );
     let hash = head.recovered_block.hash();
-    commit(&provider, vec![head]);
+    commit(&mut writer, vec![head]);
     adapter.set_block_info(BlockInfo {
         last_seen_block_hash: hash,
         pending_basefee: 0,
@@ -498,7 +516,7 @@ async fn unavailable_head_keeps_previous_fee_then_recovers() {
 async fn reorg_reinserts_mined_transaction_with_the_new_head_fee() {
     use reth_trie_common::bundle_state::{AccountStatus, BundleAccount};
 
-    let (provider, pool, validator) = fixture();
+    let (provider, mut writer, pool, validator) = fixture();
     let genesis = provider.chain_spec().genesis_hash();
     let (events, maintenance) = start(&provider, &pool, 64);
     wait_for_head(&pool, genesis).await;
@@ -538,7 +556,7 @@ async fn reorg_reinserts_mined_transaction_with_the_new_head_fee() {
             AccountStatus::Changed,
         ),
     );
-    commit(&provider, vec![old.clone()]);
+    commit(&mut writer, vec![old.clone()]);
     events
         .unbounded_send(CanonStateNotification::Commit { new: chain(&old) })
         .unwrap();
@@ -553,12 +571,10 @@ async fn reorg_reinserts_mined_transaction_with_the_new_head_fee() {
         GAS_LIMIT,
         400_000_000,
     );
-    let state = provider.canonical_in_memory_state();
-    state.update_chain(NewCanonicalChain::Reorg {
+    writer.update_chain(NewCanonicalChain::Reorg {
         old: vec![old.clone()],
         new: vec![new.clone()],
     });
-    state.set_canonical_head(new.recovered_block.clone_sealed_header());
     let mut gossip = pool.pending_transactions_listener();
     events
         .unbounded_send(CanonStateNotification::Reorg {

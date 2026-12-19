@@ -6,8 +6,8 @@ use dogeos_protocol_types::{ScrollTransactionInfo, ScrollTxEnvelope};
 use serde::{Deserialize, Serialize};
 
 mod request;
-pub(crate) use request::BLOB_REQUEST_UNSUPPORTED;
 pub use request::ScrollTransactionRequest;
+pub(crate) use request::{BLOB_REQUEST_UNSUPPORTED, FRAME_REQUEST_UNSUPPORTED};
 
 /// RPC transaction preserving Scroll L1-message JSON fields.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Deref, derive_more::DerefMut)]
@@ -42,7 +42,7 @@ impl ScrollRpcTransaction {
                 block_number: info.inner.block_number,
                 block_timestamp: None,
                 transaction_index: info.inner.index,
-                effective_gas_price: Some(effective_gas_price),
+                effective_gas_price: Some(U256::from(effective_gas_price)),
             },
         }
     }
@@ -156,13 +156,8 @@ impl From<ScrollL1MessageTransactionFields> for OtherFields {
 struct OptionalFields {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     from: Option<Address>,
-    #[serde(
-        default,
-        rename = "gasPrice",
-        skip_serializing_if = "Option::is_none",
-        with = "alloy_serde::quantity::opt"
-    )]
-    effective_gas_price: Option<u128>,
+    #[serde(default, rename = "gasPrice", skip_serializing_if = "Option::is_none")]
+    effective_gas_price: Option<U256>,
 }
 
 #[derive(Serialize, Deserialize)]
@@ -214,7 +209,7 @@ impl<'de> Deserialize<'de> for ScrollRpcTransaction {
         let effective_gas_price = value
             .other
             .effective_gas_price
-            .or_else(|| value.inner.gas_price());
+            .or_else(|| value.inner.gas_price().map(U256::from));
         Ok(Self {
             inner: alloy_rpc_types_eth::Transaction {
                 inner: Recovered::new_unchecked(value.inner, from),
@@ -248,7 +243,7 @@ mod tests {
                 block_number: Some(5_375_661),
                 block_timestamp: None,
                 transaction_index: Some(3),
-                effective_gas_price: Some(effective_gas_price),
+                effective_gas_price: Some(U256::from(effective_gas_price)),
             },
         }
     }
@@ -321,13 +316,13 @@ mod tests {
                 block_number: None,
                 block_timestamp: None,
                 transaction_index: None,
-                effective_gas_price: Some(0),
+                effective_gas_price: Some(U256::ZERO),
             },
         })
         .unwrap();
         let roundtrip: ScrollRpcTransaction = serde_json::from_value(json).unwrap();
         assert_eq!(roundtrip.from(), sender);
-        assert_eq!(roundtrip.inner.effective_gas_price, Some(0));
+        assert_eq!(roundtrip.inner.effective_gas_price, Some(U256::ZERO));
     }
 
     #[test]

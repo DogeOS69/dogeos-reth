@@ -77,10 +77,10 @@ impl<Eth: RpcNodeCore> DogeosPriorityFeeApi<Eth> {
         Eth::Error: Into<ErrorObjectOwned>,
     {
         let mut module = RpcModule::new(self);
-        module.register_async_method("eth_maxPriorityFeePerGas", |_, api, _| async move {
+        module.register_async_method("eth_maxPriorityFeePerGas", |_, api| async move {
             api.suggested_priority_fee().await
         })?;
-        module.register_async_method("eth_feeHistory", |params, api, _| async move {
+        module.register_async_method("eth_feeHistory", |params, api| async move {
             let mut params = params.sequence();
             let block_count = params.next::<U64>()?;
             let newest_block = params.next::<BlockNumberOrTag>()?;

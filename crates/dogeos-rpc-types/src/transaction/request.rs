@@ -1,4 +1,6 @@
-use alloy_consensus::{Sealed, SignableTransaction, Signed, TypedTransaction, error::ValueError};
+use alloy_consensus::{
+    Sealed, SignableTransaction, Signed, TxType, TypedTransaction, error::ValueError,
+};
 use alloy_eips::eip2718::EIP4844_TX_TYPE_ID;
 use alloy_primitives::{Address, Signature, TxKind, U256};
 use alloy_rpc_types_eth::{AccessList, TransactionInput, TransactionRequest};
@@ -7,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 /// Error message for requests that ask for a blob (EIP-4844) transaction.
 pub(crate) const BLOB_REQUEST_UNSUPPORTED: &str = "blob transactions are not supported";
+
+pub(crate) const FRAME_REQUEST_UNSUPPORTED: &str =
+    "frame transactions are not supported before Kasei";
 
 /// Transaction request that builds the inherited Scroll transaction family.
 #[derive(
@@ -86,11 +91,19 @@ impl ScrollTransactionRequest {
         matches!(self.0.transaction_type, Some(EIP4844_TX_TYPE_ID)) || self.0.has_eip4844_fields()
     }
 
+    /// Returns true for explicit frame types or fields that select an EIP-8141 transaction.
+    pub const fn is_frame_request(&self) -> bool {
+        matches!(self.0.preferred_type(), TxType::Eip8141)
+    }
+
     /// Builds a supported transaction. Blob requests are rejected because DogeOS has no blob
     /// transaction type. The error returns the request for callers that fill missing fields.
     pub fn build_typed_tx(self) -> Result<ScrollTypedTransaction, ValueError<Self>> {
         if self.is_blob_request() {
             return Err(ValueError::new_static(self, BLOB_REQUEST_UNSUPPORTED));
+        }
+        if self.is_frame_request() {
+            return Err(ValueError::new_static(self, FRAME_REQUEST_UNSUPPORTED));
         }
         let transaction = self
             .0
@@ -105,6 +118,12 @@ impl ScrollTransactionRequest {
                 return Err(ValueError::new_static(
                     Self(transaction.into()),
                     BLOB_REQUEST_UNSUPPORTED,
+                ));
+            }
+            TypedTransaction::Eip8141(transaction) => {
+                return Err(ValueError::new_static(
+                    Self(transaction.into()),
+                    FRAME_REQUEST_UNSUPPORTED,
                 ));
             }
             TypedTransaction::Eip7702(transaction) => ScrollTypedTransaction::Eip7702(transaction),

@@ -1,5 +1,8 @@
 # Upstream patch allowlist
 
+This document records the Phase-B baseline. For the current Kasei branch and
+Hegotá patch queue, see [Kasei experiment](KASEI_EXPERIMENT.md).
+
 Phase B uses official Reth **v2.11.0**
 `b9abbcc1b982755baa9021e6874e2e58936ca65f` as the direct base of a ported
 compatibility patch queue, without A1 ancestry. The node selects release tag
