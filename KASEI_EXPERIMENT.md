@@ -1,6 +1,6 @@
 # Kasei infrastructure experiment
 
-This branch ports the existing DogeOS node onto the upstream Hegotá experimental
+This branch ports the existing DogeOS node onto the Hegotá devnet-1 experimental
 execution stack. It preserves the existing fork schedule through TsukiV2. Kasei
 now has an optional `kaseiTime` activation boundary and a distinct adapter spec ID.
 Built-in networks leave it unscheduled; its business-required PQ features remain
@@ -14,13 +14,13 @@ used by this branch. Branch names identify the PR stack for reviewers.
 | DogeOS repository | Branch | Revision |
 | --- | --- | --- |
 | `dogeos-reth` | `codex/phase-b-reth-evm2-v2.11.0` | PR base `59532f9005a68c184d772dcdbe16d6925f5cef76` |
-| `reth` | `codex/kasei-hegota` | `3136a6a41a38008e2cf10bc2192b958007472b71` |
-| `dogeos-evm2` | `codex/kasei-experiment` | `20f0d4cc8edf9900abd48161599db09055758be7` |
-| `evm2` | `codex/kasei-pq` | `8407f43a95cf9147a099ecc1dfe45215afa59f44` |
+| `reth` | `codex/kasei-hegota` | `a728839b1ad8631f21b54934d72472c3b56ac359` |
+| `dogeos-evm2` | `codex/kasei-experiment` | `27b4109326d0ad1f3f7e7ed9191aaf0cce5fc75d` |
+| `evm2` | `codex/kasei-pq` | `6a5befacea118125cd87fdcfbde9801e8a059a7b` |
 
-The [Reth patch queue](https://github.com/DogeOS69/reth/blob/3136a6a41a38008e2cf10bc2192b958007472b71/UPSTREAM_PATCHES.md)
-starts at `paradigmxyz/reth` `c4d92f4846888461c1dfd9e9662ddfe0bd09c8ea`.
-The interpreter starts at `Rimeeeeee/evm2` `5bc1b1afb1faaccb49e57b32c960fb6999f58beb`.
+The [Reth patch queue](https://github.com/DogeOS69/reth/blob/a728839b1ad8631f21b54934d72472c3b56ac359/UPSTREAM_PATCHES.md)
+starts at `paradigmxyz/reth` `bf2380f619dedff60acaff835a2f6dd12ff2cfb5`.
+The interpreter starts at `Rimeeeeee/evm2` `8c980a0093c8619f0d13f245b6485d05661fe5ed`.
 The interpreter includes the proof scan fix from Rimeeeeee/evm2#12.
 The adapter requires the first DogeOS patch for checked CREATE endowments
 inside the child checkpoint. This pin excludes the frame payer fee hook.
