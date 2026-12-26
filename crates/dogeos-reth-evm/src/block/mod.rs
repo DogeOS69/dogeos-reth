@@ -469,8 +469,8 @@ mod tests {
     use reth_storage_errors::provider::{ProviderError, ProviderResult};
     use reth_trie_common::bundle_state::AccountInfoRevert;
     use reth_trie_common::{
-        AccountProof, DecodedMultiProofV2, ExecutionWitnessMode, HashedPostState, MultiProof,
-        MultiProofTargets, MultiProofTargetsV2, TrieInput,
+        AccountProof, DecodedMultiProofV2, ExecutionWitnessMode, HashedPostState,
+        MultiProofTargetsV2,
     };
     use std::sync::{
         Arc, Mutex,
@@ -943,10 +943,7 @@ mod tests {
             }
         }
         impl StateProofProvider for ProofTargets {
-            fn proof(&self, _: TrieInput, _: Address, _: &[B256]) -> ProviderResult<AccountProof> {
-                Err(ProviderError::UnsupportedProvider)
-            }
-            fn multiproof(&self, _: TrieInput, _: MultiProofTargets) -> ProviderResult<MultiProof> {
+            fn proof(&self, _: Address, _: &[B256]) -> ProviderResult<AccountProof> {
                 Err(ProviderError::UnsupportedProvider)
             }
             fn multiproof_v2(
@@ -958,7 +955,6 @@ mod tests {
             }
             fn witness(
                 &self,
-                _: TrieInput,
                 target: HashedPostState,
                 mode: ExecutionWitnessMode,
             ) -> ProviderResult<Vec<Bytes>> {
