@@ -36,12 +36,12 @@ def single(name, version=None, expected_source=None):
     require(package["source"] == expected_source, f"unexpected {name} source {package['source']}")
 
 
-reth = source("DogeOS69/reth", "f4d995ad57e4acbe8baae54ab2740e29837e2289")
-adapter = source("DogeOS69/dogeos-evm2", "1adc45907e26eebd191d371aeae5d2127aa7c459")
-evm2 = source("DogeOS69/evm2", "f69a3eed6ee89b3f48140b9f37e5a9c1d6ee25a9")
-alloy = source("Rimeeeeee/alloy", "c0455bf16389f50c80c8e48e381cc19476c150f5")
+reth = source("DogeOS69/reth", "bab374e5bc3ac6bfd8ad4d38188bc2fdce00e8d4")
+adapter = source("DogeOS69/dogeos-evm2", "38f5e8116af761924b1736f10e3ec547d5a85d2a")
+evm2 = source("DogeOS69/evm2", "86bdfbcdd7f03b9f479c20c5d376ebb37cba1abf")
+alloy = source("Rimeeeeee/alloy", "0fb9c05dafc92af0f3ac7836c8ba0d685894c111")
 eips = source("Rimeeeeee/eips", "f95280dda9c7cebea02fc6fe9c783a2780443e13")
-core = source("Rimeeeeee/reth-core", "084928c1655c86bd76edc2959064a5e0c39d67dd")
+core = source("Rimeeeeee/reth-core", "603466cf7f1e8c96b365fc305c51a77dd449bca0")
 allowed_git = {
     reth, adapter, evm2, alloy, eips, core,
     source("paradigmxyz/rust-rocksdb", "8ce1adc5994df1838d17ae5472997f808648405d"),
