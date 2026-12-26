@@ -213,7 +213,7 @@ where
         if !require_l1_data_gas_fee {
             tracing::info!(
                 target: "reth::txpool",
-                "DogeOS L1 fee enforcement disabled in development mode"
+                "DogeOS sender DA checks disabled in development mode"
             );
         }
         let l1_fee_notifications =
@@ -230,7 +230,8 @@ where
                 .kzg_settings(ctx.kzg_settings()?)
                 .with_local_transactions_config(pool_config.local_transactions_config.clone())
                 .with_max_tx_input_bytes(ctx.chain_spec().config.max_tx_payload_bytes_per_block)
-                .build(blob_store.clone());
+                .build(blob_store.clone())
+                .with_frame_validation();
         let validator = match l1_fee_snapshot {
             Some(snapshot) => DogeosTransactionValidator::new(inner, snapshot),
             None => DogeosTransactionValidator::disabled(inner),
@@ -1033,6 +1034,296 @@ mod tests {
                 InvalidTransactionError::SignerAccountHasBytecode
             ))
         ));
+    }
+
+    const FRAME_SIGNING_KEY: B256 = B256::repeat_byte(1);
+
+    fn frame_fixture(
+        active: bool,
+    ) -> (
+        Arc<DogeosChainSpec>,
+        alloy_consensus::TxEip8141,
+        alloy_consensus::TxEip8141,
+    ) {
+        use alloy_consensus::TxEip8141;
+        use alloy_eips::eip8141::{
+            Frame, FrameLimits, FrameMode, SECP256K1_VERIFIER, TransactionFees,
+        };
+        use dogeos_evm2::l1block::{
+            L1_BASE_FEE_SLOT, L1_COMMIT_SCALAR_SLOT, L1_GAS_PRICE_ORACLE_ADDRESS,
+            TX_L1_FEE_PRECISION_U256,
+        };
+        use reth_primitives_traits::crypto::secp256k1::{recover_signer, sign_message};
+
+        let sender = Address::repeat_byte(0xa0);
+        let payer = Address::repeat_byte(0xb0);
+
+        let mut genesis = DOGEOS_MAINNET.genesis().clone();
+        for (address, scope, balance) in [
+            (sender, 2, U256::ZERO),
+            (payer, 1, U256::from(1_000_000_000_000_000_000u64)),
+        ] {
+            genesis.alloc.insert(
+                address,
+                GenesisAccount {
+                    balance,
+                    code: Some(Bytes::from(vec![0x60, scope, 0x5f, 0x5f, 0xaa])),
+                    ..Default::default()
+                },
+            );
+        }
+        let account = recover_signer(
+            &sign_message(FRAME_SIGNING_KEY, B256::ZERO).unwrap(),
+            B256::ZERO,
+        )
+        .unwrap();
+        genesis.alloc.insert(
+            account,
+            GenesisAccount {
+                balance: U256::from(1_000_000_000_000_000_000u64),
+                ..Default::default()
+            },
+        );
+        let storage = genesis
+            .alloc
+            .get_mut(&L1_GAS_PRICE_ORACLE_ADDRESS)
+            .unwrap()
+            .storage
+            .get_or_insert_default();
+        storage.insert(L1_BASE_FEE_SLOT.into(), U256::ONE.into());
+        storage.insert(
+            L1_COMMIT_SCALAR_SLOT.into(),
+            TX_L1_FEE_PRECISION_U256.into(),
+        );
+        let chain_spec = Arc::new(
+            DogeosChainSpecBuilder::dogeos_mainnet()
+                .genesis(genesis)
+                .with_fork(
+                    DogeosHardfork::Kasei,
+                    if active {
+                        ForkCondition::Timestamp(0)
+                    } else {
+                        ForkCondition::Never
+                    },
+                )
+                .build(DOGEOS_MAINNET.config),
+        );
+        let frame = |address, flags| Frame {
+            mode: FrameMode::Verify,
+            target: address,
+            flags,
+            limits: FrameLimits {
+                execution: 50_000,
+                state: 0,
+            },
+            ..Default::default()
+        };
+        let payload = TxEip8141 {
+            chain_id: chain_spec.chain().id(),
+            sender,
+            frames: vec![frame(sender.into(), 2), frame(payer.into(), 1)],
+            fees: TransactionFees {
+                max_fee: U256::from(1_000_000_000_000_000u64),
+                max_priority_fee_per_gas: U256::ONE,
+            },
+            ..Default::default()
+        };
+        // Reserve the complete secp256k1 witness before signing. The two length
+        // bytes, key, signing-hash sentinel and witness length are all committed.
+        let mut data = vec![32, 32];
+        data.extend_from_slice(account.into_word().as_slice());
+        data.extend_from_slice(&[0; 32 + 65]);
+        let mut self_paid = TxEip8141 {
+            sender: account,
+            frames: vec![
+                Frame {
+                    mode: FrameMode::Proof,
+                    target: SECP256K1_VERIFIER.into(),
+                    limits: FrameLimits {
+                        execution: 3_100,
+                        state: 0,
+                    },
+                    data: data.into(),
+                    ..Default::default()
+                },
+                frame(account.into(), 3),
+            ],
+            ..payload.clone()
+        };
+        sign_frame(&mut self_paid);
+        (chain_spec, payload, self_paid)
+    }
+
+    fn sign_frame(tx: &mut alloy_consensus::TxEip8141) {
+        use alloy_eips::eip8141::MIN_PROOF_CLAIM_LENGTH;
+        use reth_primitives_traits::crypto::secp256k1::sign_message;
+
+        let signature = sign_message(FRAME_SIGNING_KEY, tx.signature_hash()).unwrap();
+        let mut data = tx.frames[0].data.to_vec();
+        let witness = &mut data[MIN_PROOF_CLAIM_LENGTH..];
+        witness[0] = u8::from(signature.v());
+        witness[1..33].copy_from_slice(&signature.r().to_be_bytes::<32>());
+        witness[33..].copy_from_slice(&signature.s().to_be_bytes::<32>());
+        tx.frames[0].data = data.into();
+    }
+
+    fn pooled_frame(tx: alloy_consensus::TxEip8141) -> DogeosPooledTransaction {
+        let sender = tx.sender;
+        let signed: ScrollTransactionSigned = tx.into();
+        let len = signed.encode_2718_len();
+        DogeosPooledTransaction::new(Recovered::new_unchecked(signed, sender), len)
+    }
+
+    #[tokio::test]
+    async fn rpc_signer_reserves_and_fills_the_native_frame_proof() {
+        use alloy_eips::eip8141::{Frame, FrameLimits, FrameMode, SECP256K1_VERIFIER};
+        use dogeos_rpc_types::ScrollTransactionRequest;
+        use evm2::{interpreter::GasTracker, precompiles::frame_verifiers};
+        use reth_rpc::eth::DevSigner;
+
+        let signers = DevSigner::from_mnemonic::<ScrollTransactionSigned, ScrollTransactionRequest>(
+            "test test test test test test test test test test test junk",
+            1,
+        );
+        let signer = &signers[0];
+        let sender = signer.accounts()[0];
+        let mut claim = vec![32, 32];
+        claim.extend_from_slice(sender.into_word().as_slice());
+        claim.extend_from_slice(B256::ZERO.as_slice());
+        let request = alloy_rpc_types_eth::TransactionRequest {
+            from: Some(sender),
+            chain_id: Some(20),
+            nonce: Some(0),
+            max_fee: Some(U256::from(100_000)),
+            max_priority_fee_per_gas: Some(0),
+            frames: Some(vec![
+                Frame {
+                    mode: FrameMode::Proof,
+                    target: SECP256K1_VERIFIER.into(),
+                    limits: FrameLimits {
+                        execution: 3_100,
+                        state: 0,
+                    },
+                    data: claim.into(),
+                    ..Default::default()
+                }
+                .into(),
+            ]),
+            ..Default::default()
+        };
+        let signed = signer
+            .sign_transaction(request.into(), &sender)
+            .await
+            .unwrap();
+        let frame = signed.as_eip8141().unwrap();
+        let mut input = frame.frames[0].data.to_vec();
+        input[34..66].copy_from_slice(frame.signature_hash().as_slice());
+        let mut gas = GasTracker::new_isolated(frame_verifiers::SECP256K1_GAS, 0);
+        frame_verifiers::secp256k1(&input, &mut gas).unwrap();
+        let supplied = signer
+            .sign_transaction(signed.clone().into(), &sender)
+            .await
+            .unwrap();
+        assert_eq!(supplied, signed);
+    }
+
+    #[test]
+    fn kasei_public_pool_requires_sender_paid_frames_and_reserves_da() {
+        use reth_transaction_pool::error::Eip8141PoolTransactionError;
+
+        for active in [false, true] {
+            let (chain_spec, sponsored, mut payload) = frame_fixture(active);
+            let provider = initialize_native_v2(Arc::clone(&chain_spec));
+            let snapshot = DogeosL1FeeSnapshot::load_latest(&provider).unwrap();
+            let evm_config = ScrollEvmConfig::dogeos(Arc::clone(&chain_spec));
+            let inner = EthTransactionValidatorBuilder::new(provider.clone(), evm_config.clone())
+                .no_eip4844()
+                .build(InMemoryBlobStore::default())
+                .with_frame_validation();
+            let validator = DogeosTransactionValidator::new(inner, snapshot);
+            let rejected =
+                validator.validate_one(TransactionOrigin::External, pooled_frame(sponsored));
+            if active {
+                assert!(
+                    matches!(
+                        rejected.as_invalid(),
+                        Some(InvalidPoolTransactionError::Eip8141(
+                            Eip8141PoolTransactionError::PublicMempoolPolicy(
+                                "unrecognized validation prefix"
+                            )
+                        ))
+                    ),
+                    "sponsored prefix must fail public admission: {rejected:?}"
+                );
+            } else {
+                assert!(!rejected.is_valid());
+            }
+            let outcome =
+                validator.validate_one(TransactionOrigin::External, pooled_frame(payload.clone()));
+            if !active {
+                assert!(!outcome.is_valid());
+                continue;
+            }
+            assert!(
+                outcome.is_valid(),
+                "sender-paid frame must enter pool: {outcome:?}"
+            );
+            let valid = outcome.as_valid_transaction().unwrap();
+            let metadata = valid.transaction().frame_validation().unwrap();
+            assert_eq!(metadata.payer, payload.sender);
+            assert_eq!(
+                metadata.sender_balance,
+                U256::from(1_000_000_000_000_000_000u64)
+            );
+            assert_eq!(metadata.max_cost, payload.fees.max_fee);
+            assert_eq!(*valid.transaction().cost(), payload.fees.max_fee);
+            assert_eq!(*valid.transaction().hash(), payload.trie_hash());
+            assert_eq!(*valid.transaction().rpc_hash(), payload.signature_hash());
+            validate_code_witness(
+                &provider,
+                &evm_config,
+                valid.transaction(),
+                Default::default(),
+            )
+            .unwrap();
+
+            let mut tampered = payload.clone();
+            let mut data = tampered.frames[0].data.to_vec();
+            *data.last_mut().unwrap() ^= 1;
+            tampered.frames[0].data = data.into();
+            assert_eq!(tampered.signature_hash(), payload.signature_hash());
+            assert_ne!(tampered.trie_hash(), payload.trie_hash());
+            let rejected =
+                validator.validate_one(TransactionOrigin::External, pooled_frame(tampered));
+            assert!(
+                matches!(
+                    rejected.as_invalid(),
+                    Some(InvalidPoolTransactionError::Eip8141(
+                        Eip8141PoolTransactionError::ProofFailed
+                    ))
+                ),
+                "a corrupted native proof must be classified as a bad transaction: {rejected:?}"
+            );
+
+            payload.fees.max_fee = U256::ZERO;
+            sign_frame(&mut payload);
+            assert!(
+                !validator
+                    .validate_one(TransactionOrigin::External, pooled_frame(payload.clone()))
+                    .is_valid()
+            );
+            payload.fees.max_fee = U256::from(1_000_000_000_000_000u64);
+            payload.blob_versioned_hashes = vec![B256::repeat_byte(1)];
+            sign_frame(&mut payload);
+            assert!(matches!(
+                validator
+                    .validate_one(TransactionOrigin::External, pooled_frame(payload))
+                    .as_invalid(),
+                Some(InvalidPoolTransactionError::Consensus(
+                    InvalidTransactionError::Eip4844Disabled
+                ))
+            ));
+        }
     }
 
     #[test]
