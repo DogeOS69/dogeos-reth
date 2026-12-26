@@ -4,7 +4,7 @@ mod maintenance;
 pub use maintenance::DogeosPoolMaintenance;
 
 mod transaction;
-pub use transaction::DogeosPooledTransaction;
+pub use transaction::{DogeosPoolTransaction, DogeosPooledTransaction};
 mod validator;
 pub use validator::{DogeosL1FeeError, DogeosL1FeeSnapshot, DogeosTransactionValidator};
 mod code_witness;
