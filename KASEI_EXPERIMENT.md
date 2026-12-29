@@ -14,16 +14,20 @@ used by this branch. Branch names identify the PR stack for reviewers.
 | DogeOS repository | Branch | Revision |
 | --- | --- | --- |
 | `dogeos-reth` | `codex/phase-b-reth-evm2-v2.11.0` | PR base `59532f9005a68c184d772dcdbe16d6925f5cef76` |
-| `reth` | `codex/kasei-hegota` | `bab374e5bc3ac6bfd8ad4d38188bc2fdce00e8d4` |
-| `dogeos-evm2` | `codex/kasei-experiment` | `38f5e8116af761924b1736f10e3ec547d5a85d2a` |
-| `evm2` | `codex/kasei-pq` | `86bdfbcdd7f03b9f479c20c5d376ebb37cba1abf` |
+| `reth` | `codex/kasei-hegota` | `5de3026630d8929f43e55b4cd55de41df7df740f` |
+| `dogeos-evm2` | `codex/kasei-experiment` | `dc2d709dc78e0a20aad137a3dd1ec66ba7bdad37` |
+| `evm2` | `codex/kasei-pq` | `c65df8444fc1beb91a0372d85ff0f8132ec004ac` |
 
-The [Reth patch queue](https://github.com/DogeOS69/reth/blob/bab374e5bc3ac6bfd8ad4d38188bc2fdce00e8d4/UPSTREAM_PATCHES.md)
-starts at `paradigmxyz/reth` `e9b4fda90ea4c9106d65ae9931e07ed25ba6a393`.
+The [Reth patch queue](https://github.com/DogeOS69/reth/blob/5de3026630d8929f43e55b4cd55de41df7df740f/UPSTREAM_PATCHES.md)
+starts at `paradigmxyz/reth` `5e8d676ad52e5846bf3775040c1975576bb1d055`.
 It includes the dependency update from [Reth #29405](https://github.com/paradigmxyz/reth/pull/29405).
 Re-encoding a signing preimage preserves already-elided proof data.
 Wire transactions still reject the elision flag (`0x40`).
-The interpreter starts at `Rimeeeeee/evm2` `a146d3534c610d035d8800f7980fcb75a1858bd2`.
+The pool also includes [Reth #29466](https://github.com/paradigmxyz/reth/pull/29466).
+It skips revalidating code-only dependencies when the block state proves
+the code unchanged. Account, storage and fee dependencies still apply.
+The interpreter base combines the upstream HASCLAIM fix (`e92a2caa`) and
+evm2 #19 at `DogeOS69/evm2` `23386216d0b0f57fceeccd1039ad8fc196244ca2`.
 The interpreter includes the proof scan fix from Rimeeeeee/evm2#12.
 The adapter requires the first DogeOS patch for checked CREATE endowments
 inside the child checkpoint. This pin excludes the frame payer fee hook.
