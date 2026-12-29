@@ -6,8 +6,8 @@ use dogeos_protocol_types::{ScrollTransactionInfo, ScrollTxEnvelope};
 use serde::{Deserialize, Serialize};
 
 mod request;
+pub(crate) use request::BLOB_REQUEST_UNSUPPORTED;
 pub use request::ScrollTransactionRequest;
-pub(crate) use request::{BLOB_REQUEST_UNSUPPORTED, FRAME_REQUEST_UNSUPPORTED};
 
 /// RPC transaction preserving Scroll L1-message JSON fields.
 #[derive(Clone, Debug, PartialEq, Eq, derive_more::Deref, derive_more::DerefMut)]
@@ -23,9 +23,11 @@ impl ScrollRpcTransaction {
         info: ScrollTransactionInfo,
     ) -> Self {
         let effective_gas_price = if transaction.is_l1_message() {
-            0
+            U256::ZERO
+        } else if transaction.frame_transaction().is_some() {
+            transaction.effective_gas_price_u256(info.inner.base_fee)
         } else {
-            info.inner.base_fee.map_or_else(
+            U256::from(info.inner.base_fee.map_or_else(
                 || transaction.max_fee_per_gas(),
                 |base_fee| {
                     transaction
@@ -33,7 +35,7 @@ impl ScrollRpcTransaction {
                         .unwrap_or_default()
                         + u128::from(base_fee)
                 },
-            )
+            ))
         };
         Self {
             inner: alloy_rpc_types_eth::Transaction {
@@ -42,7 +44,7 @@ impl ScrollRpcTransaction {
                 block_number: info.inner.block_number,
                 block_timestamp: None,
                 transaction_index: info.inner.index,
-                effective_gas_price: Some(U256::from(effective_gas_price)),
+                effective_gas_price: Some(effective_gas_price),
             },
         }
     }
@@ -55,6 +57,15 @@ impl Typed2718 for ScrollRpcTransaction {
 }
 
 impl Transaction for ScrollRpcTransaction {
+    fn frame_transaction(&self) -> Option<&alloy_consensus::TxEip8141> {
+        self.inner.frame_transaction()
+    }
+    fn max_fee_per_gas_u256(&self) -> U256 {
+        self.inner.max_fee_per_gas_u256()
+    }
+    fn max_priority_fee_per_gas_u256(&self) -> Option<U256> {
+        self.inner.max_priority_fee_per_gas_u256()
+    }
     fn chain_id(&self) -> Option<ChainId> {
         self.inner.chain_id()
     }
@@ -75,6 +86,10 @@ impl Transaction for ScrollRpcTransaction {
     }
     fn max_fee_per_blob_gas(&self) -> Option<u128> {
         self.inner.max_fee_per_blob_gas()
+    }
+    fn priority_fee_or_price_u256(&self) -> U256 {
+        self.max_priority_fee_per_gas_u256()
+            .unwrap_or_else(|| U256::from(self.priority_fee_or_price()))
     }
     fn priority_fee_or_price(&self) -> u128 {
         self.inner.priority_fee_or_price()
@@ -184,7 +199,11 @@ impl Serialize for ScrollRpcTransaction {
             block_number: self.inner.block_number,
             transaction_index: self.inner.transaction_index,
             other: OptionalFields {
-                from: Some(recovered.signer()),
+                // A frame payload already serializes its sender as "from".
+                from: recovered
+                    .frame_transaction()
+                    .is_none()
+                    .then(|| recovered.signer()),
                 effective_gas_price: self
                     .inner
                     .effective_gas_price
@@ -203,6 +222,7 @@ impl<'de> Deserialize<'de> for ScrollRpcTransaction {
             .from
             .or_else(|| match &value.inner {
                 ScrollTxEnvelope::L1Message(transaction) => Some(transaction.sender),
+                ScrollTxEnvelope::Eip8141(transaction) => Some(transaction.sender),
                 _ => None,
             })
             .ok_or_else(|| serde::de::Error::custom("missing `from` field"))?;
@@ -252,6 +272,38 @@ mod tests {
         let json = serde_json::to_value(&transaction).unwrap();
         let roundtrip: ScrollRpcTransaction = serde_json::from_value(json).unwrap();
         assert_eq!(roundtrip, transaction);
+    }
+
+    #[test]
+    fn frame_rpc_uses_signing_id_one_sender_and_full_width_prices() {
+        use alloy_consensus::TxEip8141;
+        use alloy_eips::eip8141::Frame;
+
+        let sender = Address::repeat_byte(5);
+        let mut frame = TxEip8141 {
+            sender,
+            frames: vec![Frame::default()],
+            ..Default::default()
+        };
+        let price = U256::from(u128::MAX) + U256::ONE;
+        frame.fees.max_fee = price * U256::from(frame.gas_limit());
+        frame.fees.max_priority_fee_per_gas = price;
+        let rpc = ScrollRpcTransaction::from_transaction(
+            Recovered::new_unchecked(frame.clone().into(), sender),
+            ScrollTransactionInfo::default(),
+        );
+        assert_eq!(rpc.tx_hash(), frame.signature_hash());
+        assert_eq!(rpc.frame_transaction(), Some(&frame));
+        assert_eq!(rpc.max_fee_per_gas_u256(), price);
+        assert_eq!(rpc.max_priority_fee_per_gas_u256(), Some(price));
+        assert_eq!(rpc.priority_fee_or_price_u256(), price);
+        assert_eq!(rpc.inner.effective_gas_price, Some(price));
+        let json = serde_json::to_string(&rpc).unwrap();
+        assert_eq!(json.matches(r#""from":"#).count(), 1);
+        assert_eq!(
+            serde_json::from_str::<ScrollRpcTransaction>(&json).unwrap(),
+            rpc
+        );
     }
 
     #[test]

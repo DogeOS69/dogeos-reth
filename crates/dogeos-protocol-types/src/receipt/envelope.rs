@@ -3,7 +3,7 @@
 use crate::ScrollTxType;
 use std::vec::Vec;
 
-use alloy_consensus::{Eip658Value, Receipt, ReceiptWithBloom, TxReceipt};
+use alloy_consensus::{Eip658Value, FrameReceiptEnvelope, Receipt, ReceiptWithBloom, TxReceipt};
 use alloy_eips::{
     Typed2718,
     eip2718::{Decodable2718, Eip2718Error, Eip2718Result, Encodable2718},
@@ -23,7 +23,16 @@ use alloy_rlp::{BufMut, Decodable, Encodable, length_of_length};
 /// [EIP-2718]: https://eips.ethereum.org/EIPS/eip-2718
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
-#[cfg_attr(feature = "serde", serde(tag = "type"))]
+#[cfg_attr(
+    feature = "serde",
+    serde(
+        tag = "type",
+        bound(
+            deserialize = "T: serde::Deserialize<'de> + Clone",
+            serialize = "T: serde::Serialize + AsRef<Log>"
+        )
+    )
+)]
 #[non_exhaustive]
 pub enum ScrollReceiptEnvelope<T = Log> {
     /// Receipt envelope with no type flag.
@@ -47,6 +56,9 @@ pub enum ScrollReceiptEnvelope<T = Log> {
     /// Receipt envelope with type flag 126, containing a [Scroll-L1-Message] receipt.
     #[cfg_attr(feature = "serde", serde(rename = "0x7e", alias = "0x7E"))]
     L1Message(ReceiptWithBloom<Receipt<T>>),
+    /// Canonical EIP-8141 receipt with per-frame outcomes and payer.
+    #[cfg_attr(feature = "serde", serde(rename = "0x6", alias = "0x06"))]
+    Eip8141(FrameReceiptEnvelope<T>),
 }
 
 impl ScrollReceiptEnvelope<Log> {
@@ -65,6 +77,7 @@ impl ScrollReceiptEnvelope<Log> {
             logs,
         };
         match tx_type {
+            ScrollTxType::Eip8141 => panic!("frame receipt requires a FrameReceiptPayload"),
             ScrollTxType::Legacy => Self::Legacy(ReceiptWithBloom {
                 receipt: inner_receipt,
                 logs_bloom,
@@ -97,38 +110,52 @@ impl<T> ScrollReceiptEnvelope<T> {
             Self::Eip2930(_) => ScrollTxType::Eip2930,
             Self::Eip1559(_) => ScrollTxType::Eip1559,
             Self::Eip7702(_) => ScrollTxType::Eip7702,
+            Self::Eip8141(_) => ScrollTxType::Eip8141,
             Self::L1Message(_) => ScrollTxType::L1Message,
         }
     }
 
     /// Return true if the transaction was successful.
-    pub const fn is_success(&self) -> bool {
+    pub fn is_success(&self) -> bool {
         self.status()
     }
 
     /// Returns the success status of the receipt's transaction.
-    pub const fn status(&self) -> bool {
-        self.as_receipt().unwrap().status.coerce_status()
+    pub fn status(&self) -> bool {
+        match self {
+            Self::Eip8141(t) => t.status(),
+            _ => self.as_receipt().unwrap().status.coerce_status(),
+        }
     }
 
     /// Returns the cumulative gas used at this receipt.
     pub const fn cumulative_gas_used(&self) -> u64 {
-        self.as_receipt().unwrap().cumulative_gas_used
+        match self {
+            Self::Eip8141(t) => t.payload().cumulative_gas_used,
+            _ => self.as_receipt().unwrap().cumulative_gas_used,
+        }
     }
 
     /// Return the receipt logs.
     pub fn logs(&self) -> &[T] {
-        &self.as_receipt().unwrap().logs
+        match self {
+            Self::Eip8141(t) => t.logs(),
+            _ => &self.as_receipt().unwrap().logs,
+        }
     }
 
     /// Return the receipt's bloom.
-    pub const fn logs_bloom(&self) -> &Bloom {
+    pub fn logs_bloom(&self) -> Bloom
+    where
+        T: AsRef<Log>,
+    {
         match self {
             Self::Legacy(t)
             | Self::Eip2930(t)
             | Self::Eip1559(t)
             | Self::Eip7702(t)
-            | Self::L1Message(t) => &t.logs_bloom,
+            | Self::L1Message(t) => t.logs_bloom,
+            Self::Eip8141(t) => logs_bloom(t.logs().iter().map(AsRef::as_ref)),
         }
     }
 
@@ -144,6 +171,7 @@ impl<T> ScrollReceiptEnvelope<T> {
     pub const fn as_l1_message_receipt(&self) -> Option<&Receipt<T>> {
         match self {
             Self::L1Message(t) => Some(&t.receipt),
+            Self::Eip8141(_) => None,
             _ => None,
         }
     }
@@ -157,6 +185,7 @@ impl<T> ScrollReceiptEnvelope<T> {
             | Self::Eip1559(t)
             | Self::Eip7702(t)
             | Self::L1Message(t) => Some(&t.receipt),
+            Self::Eip8141(_) => None,
         }
     }
 }
@@ -170,6 +199,7 @@ impl ScrollReceiptEnvelope {
             | Self::Eip1559(t)
             | Self::Eip7702(t)
             | Self::L1Message(t) => t.length(),
+            Self::Eip8141(t) => t.length(),
         }
     }
 
@@ -185,21 +215,24 @@ impl ScrollReceiptEnvelope {
 
 impl<T> TxReceipt for ScrollReceiptEnvelope<T>
 where
-    T: Clone + core::fmt::Debug + PartialEq + Eq + Send + Sync,
+    T: AsRef<Log> + Clone + core::fmt::Debug + PartialEq + Eq + Send + Sync,
 {
     type Log = T;
 
     fn status_or_post_state(&self) -> Eip658Value {
-        self.as_receipt().unwrap().status
+        self.status().into()
     }
 
     fn status(&self) -> bool {
-        self.as_receipt().unwrap().status.coerce_status()
+        match self {
+            Self::Eip8141(t) => t.status(),
+            _ => self.as_receipt().unwrap().status.coerce_status(),
+        }
     }
 
     /// Return the receipt's bloom.
     fn bloom(&self) -> Bloom {
-        *self.logs_bloom()
+        self.logs_bloom()
     }
 
     fn bloom_cheap(&self) -> Option<Bloom> {
@@ -208,12 +241,18 @@ where
 
     /// Returns the cumulative gas used at this receipt.
     fn cumulative_gas_used(&self) -> u64 {
-        self.as_receipt().unwrap().cumulative_gas_used
+        match self {
+            Self::Eip8141(t) => t.payload().cumulative_gas_used,
+            _ => self.as_receipt().unwrap().cumulative_gas_used,
+        }
     }
 
     /// Return the receipt logs.
     fn logs(&self) -> &[T] {
-        &self.as_receipt().unwrap().logs
+        match self {
+            Self::Eip8141(t) => t.logs(),
+            _ => &self.as_receipt().unwrap().logs,
+        }
     }
 }
 
@@ -244,6 +283,7 @@ impl Encodable2718 for ScrollReceiptEnvelope {
             Self::Legacy(_) => None,
             Self::Eip2930(_) => Some(ScrollTxType::Eip2930 as u8),
             Self::Eip1559(_) => Some(ScrollTxType::Eip1559 as u8),
+            Self::Eip8141(_) => Some(6),
             Self::Eip7702(_) => Some(ScrollTxType::Eip7702 as u8),
             Self::L1Message(_) => Some(ScrollTxType::L1Message as u8),
         }
@@ -264,6 +304,7 @@ impl Encodable2718 for ScrollReceiptEnvelope {
             | Self::Eip1559(t)
             | Self::Eip7702(t)
             | Self::L1Message(t) => t.encode(out),
+            Self::Eip8141(t) => t.encode(out),
         }
     }
 }
@@ -275,6 +316,7 @@ impl Typed2718 for ScrollReceiptEnvelope {
             Self::Eip2930(_) => ScrollTxType::Eip2930,
             Self::Eip1559(_) => ScrollTxType::Eip1559,
             Self::Eip7702(_) => ScrollTxType::Eip7702,
+            Self::Eip8141(_) => ScrollTxType::Eip8141,
             Self::L1Message(_) => ScrollTxType::L1Message,
         };
         ty as u8
@@ -293,6 +335,7 @@ impl Decodable2718 for ScrollReceiptEnvelope {
             .into()),
             ScrollTxType::Eip2930 => Ok(Self::Eip2930(Decodable::decode(buf)?)),
             ScrollTxType::Eip1559 => Ok(Self::Eip1559(Decodable::decode(buf)?)),
+            ScrollTxType::Eip8141 => Ok(Self::Eip8141(Decodable::decode(buf)?)),
             ScrollTxType::Eip7702 => Ok(Self::Eip7702(Decodable::decode(buf)?)),
             ScrollTxType::L1Message => Ok(Self::L1Message(Decodable::decode(buf)?)),
         }
