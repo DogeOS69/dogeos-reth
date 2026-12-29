@@ -2,7 +2,8 @@ use crate::{ScrollPooledTransaction, ScrollTxType, ScrollTypedTransaction, TxL1M
 use core::hash::Hash;
 
 use alloy_consensus::{
-    Sealable, Sealed, Signed, Transaction, TxEip1559, TxEip2930, TxEip7702, TxLegacy, Typed2718,
+    Sealable, Sealed, Signed, Transaction, TxEip1559, TxEip2930, TxEip7702, TxEip8141, TxLegacy,
+    Typed2718,
     error::ValueError,
     transaction::{RlpEcdsaDecodableTx, TxHashRef},
 };
@@ -53,6 +54,8 @@ pub enum ScrollTxEnvelope {
     Eip1559(Signed<TxEip1559>),
     /// EIP-7702 transaction
     Eip7702(Signed<TxEip7702>),
+    /// EIP-8141 has no outer signature; authorization runs in its frames.
+    Eip8141(Sealed<TxEip8141>),
     /// A [`TxL1Message`] tagged with type 0x7E.
     L1Message(Sealed<TxL1Message>),
 }
@@ -81,6 +84,16 @@ impl From<Signed<TxEip7702>> for ScrollTxEnvelope {
     }
 }
 
+impl From<Sealed<TxEip8141>> for ScrollTxEnvelope {
+    fn from(tx: Sealed<TxEip8141>) -> Self {
+        Self::Eip8141(tx)
+    }
+}
+impl From<TxEip8141> for ScrollTxEnvelope {
+    fn from(tx: TxEip8141) -> Self {
+        Self::Eip8141(tx.seal_slow())
+    }
+}
 impl From<TxL1Message> for ScrollTxEnvelope {
     fn from(v: TxL1Message) -> Self {
         v.seal_slow().into()
@@ -113,6 +126,7 @@ impl From<Signed<ScrollTypedTransaction>> for ScrollTxEnvelope {
                 let tx = Signed::new_unchecked(tx_eip7702, sig, hash);
                 Self::Eip7702(tx)
             }
+            ScrollTypedTransaction::Eip8141(tx) => Self::Eip8141(Sealed::new_unchecked(tx, hash)),
             ScrollTypedTransaction::L1Message(tx) => {
                 Self::L1Message(Sealed::new_unchecked(tx, hash))
             }
@@ -127,6 +141,7 @@ impl Typed2718 for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().ty(),
             Self::Eip1559(tx) => tx.tx().ty(),
             Self::Eip7702(tx) => tx.tx().ty(),
+            Self::Eip8141(tx) => tx.ty(),
             Self::L1Message(tx) => tx.ty(),
         }
     }
@@ -134,17 +149,39 @@ impl Typed2718 for ScrollTxEnvelope {
 
 impl IsTyped2718 for ScrollTxEnvelope {
     fn is_type(type_id: u8) -> bool {
-        matches!(type_id, 1 | 2 | 4 | crate::L1_MESSAGE_TX_TYPE_ID)
+        matches!(type_id, 1 | 2 | 4 | 6 | crate::L1_MESSAGE_TX_TYPE_ID)
     }
 }
 
 impl Transaction for ScrollTxEnvelope {
+    fn max_fee_per_gas_u256(&self) -> U256 {
+        match self {
+            Self::Eip8141(tx) => tx.max_fee_per_gas_u256(),
+            _ => U256::from(self.max_fee_per_gas()),
+        }
+    }
+
+    fn max_priority_fee_per_gas_u256(&self) -> Option<U256> {
+        match self {
+            Self::Eip8141(tx) => tx.max_priority_fee_per_gas_u256(),
+            _ => self.max_priority_fee_per_gas().map(U256::from),
+        }
+    }
+
+    fn frame_transaction(&self) -> Option<&TxEip8141> {
+        match self {
+            Self::Eip8141(tx) => Some(tx),
+            _ => None,
+        }
+    }
+
     fn chain_id(&self) -> Option<u64> {
         match self {
             Self::Legacy(tx) => tx.tx().chain_id(),
             Self::Eip2930(tx) => tx.tx().chain_id(),
             Self::Eip1559(tx) => tx.tx().chain_id(),
             Self::Eip7702(tx) => tx.tx().chain_id(),
+            Self::Eip8141(tx) => tx.chain_id(),
             Self::L1Message(tx) => tx.chain_id(),
         }
     }
@@ -155,6 +192,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().nonce(),
             Self::Eip1559(tx) => tx.tx().nonce(),
             Self::Eip7702(tx) => tx.tx().nonce(),
+            Self::Eip8141(tx) => tx.nonce(),
             Self::L1Message(tx) => tx.nonce(),
         }
     }
@@ -165,6 +203,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().gas_limit(),
             Self::Eip1559(tx) => tx.tx().gas_limit(),
             Self::Eip7702(tx) => tx.tx().gas_limit(),
+            Self::Eip8141(tx) => tx.gas_limit(),
             Self::L1Message(tx) => tx.gas_limit(),
         }
     }
@@ -175,6 +214,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().gas_price(),
             Self::Eip1559(tx) => tx.tx().gas_price(),
             Self::Eip7702(tx) => tx.tx().gas_price(),
+            Self::Eip8141(tx) => tx.gas_price(),
             Self::L1Message(tx) => tx.gas_price(),
         }
     }
@@ -185,6 +225,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().max_fee_per_gas(),
             Self::Eip1559(tx) => tx.tx().max_fee_per_gas(),
             Self::Eip7702(tx) => tx.tx().max_fee_per_gas(),
+            Self::Eip8141(tx) => tx.max_fee_per_gas(),
             Self::L1Message(tx) => tx.max_fee_per_gas(),
         }
     }
@@ -195,6 +236,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().max_priority_fee_per_gas(),
             Self::Eip1559(tx) => tx.tx().max_priority_fee_per_gas(),
             Self::Eip7702(tx) => tx.tx().max_priority_fee_per_gas(),
+            Self::Eip8141(tx) => tx.max_priority_fee_per_gas(),
             Self::L1Message(tx) => tx.max_priority_fee_per_gas(),
         }
     }
@@ -205,16 +247,22 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().max_fee_per_blob_gas(),
             Self::Eip1559(tx) => tx.tx().max_fee_per_blob_gas(),
             Self::Eip7702(tx) => tx.tx().max_fee_per_blob_gas(),
+            Self::Eip8141(tx) => tx.max_fee_per_blob_gas(),
             Self::L1Message(tx) => tx.max_fee_per_blob_gas(),
         }
     }
 
+    fn priority_fee_or_price_u256(&self) -> U256 {
+        self.max_priority_fee_per_gas_u256()
+            .unwrap_or_else(|| U256::from(self.priority_fee_or_price()))
+    }
     fn priority_fee_or_price(&self) -> u128 {
         match self {
             Self::Legacy(tx) => tx.tx().priority_fee_or_price(),
             Self::Eip2930(tx) => tx.tx().priority_fee_or_price(),
             Self::Eip1559(tx) => tx.tx().priority_fee_or_price(),
             Self::Eip7702(tx) => tx.tx().priority_fee_or_price(),
+            Self::Eip8141(tx) => tx.priority_fee_or_price(),
             Self::L1Message(tx) => tx.priority_fee_or_price(),
         }
     }
@@ -225,6 +273,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().to(),
             Self::Eip1559(tx) => tx.tx().to(),
             Self::Eip7702(tx) => tx.tx().to(),
+            Self::Eip8141(tx) => tx.to(),
             Self::L1Message(tx) => tx.to(),
         }
     }
@@ -235,6 +284,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().kind(),
             Self::Eip1559(tx) => tx.tx().kind(),
             Self::Eip7702(tx) => tx.tx().kind(),
+            Self::Eip8141(tx) => tx.kind(),
             Self::L1Message(tx) => tx.kind(),
         }
     }
@@ -245,6 +295,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().value(),
             Self::Eip1559(tx) => tx.tx().value(),
             Self::Eip7702(tx) => tx.tx().value(),
+            Self::Eip8141(tx) => tx.value(),
             Self::L1Message(tx) => tx.value(),
         }
     }
@@ -255,6 +306,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().input(),
             Self::Eip1559(tx) => tx.tx().input(),
             Self::Eip7702(tx) => tx.tx().input(),
+            Self::Eip8141(tx) => tx.input(),
             Self::L1Message(tx) => tx.input(),
         }
     }
@@ -265,6 +317,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().access_list(),
             Self::Eip1559(tx) => tx.tx().access_list(),
             Self::Eip7702(tx) => tx.tx().access_list(),
+            Self::Eip8141(tx) => tx.access_list(),
             Self::L1Message(tx) => tx.access_list(),
         }
     }
@@ -275,6 +328,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().blob_versioned_hashes(),
             Self::Eip1559(tx) => tx.tx().blob_versioned_hashes(),
             Self::Eip7702(tx) => tx.tx().blob_versioned_hashes(),
+            Self::Eip8141(tx) => tx.blob_versioned_hashes(),
             Self::L1Message(tx) => tx.blob_versioned_hashes(),
         }
     }
@@ -285,6 +339,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().authorization_list(),
             Self::Eip1559(tx) => tx.tx().authorization_list(),
             Self::Eip7702(tx) => tx.tx().authorization_list(),
+            Self::Eip8141(tx) => tx.authorization_list(),
             Self::L1Message(tx) => tx.authorization_list(),
         }
     }
@@ -295,6 +350,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().is_dynamic_fee(),
             Self::Eip1559(tx) => tx.tx().is_dynamic_fee(),
             Self::Eip7702(tx) => tx.tx().is_dynamic_fee(),
+            Self::Eip8141(tx) => tx.is_dynamic_fee(),
             Self::L1Message(tx) => tx.is_dynamic_fee(),
         }
     }
@@ -305,6 +361,7 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().effective_gas_price(base_fee),
             Self::Eip1559(tx) => tx.tx().effective_gas_price(base_fee),
             Self::Eip7702(tx) => tx.tx().effective_gas_price(base_fee),
+            Self::Eip8141(tx) => tx.effective_gas_price(base_fee),
             Self::L1Message(tx) => tx.effective_gas_price(base_fee),
         }
     }
@@ -315,12 +372,20 @@ impl Transaction for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().is_create(),
             Self::Eip1559(tx) => tx.tx().is_create(),
             Self::Eip7702(tx) => tx.tx().is_create(),
+            Self::Eip8141(tx) => tx.is_create(),
             Self::L1Message(tx) => tx.is_create(),
         }
     }
 }
 
 impl ScrollTxEnvelope {
+    /// Returns the self-authorized frame payload.
+    pub const fn as_eip8141(&self) -> Option<&Sealed<TxEip8141>> {
+        match self {
+            Self::Eip8141(tx) => Some(tx),
+            _ => None,
+        }
+    }
     /// Returns true if the transaction is a legacy transaction.
     #[inline]
     pub const fn is_legacy(&self) -> bool {
@@ -398,6 +463,7 @@ impl ScrollTxEnvelope {
             Self::Eip2930(_) => ScrollTxType::Eip2930,
             Self::Eip1559(_) => ScrollTxType::Eip1559,
             Self::Eip7702(_) => ScrollTxType::Eip7702,
+            Self::Eip8141(_) => ScrollTxType::Eip8141,
             Self::L1Message(_) => ScrollTxType::L1Message,
         }
     }
@@ -409,6 +475,7 @@ impl ScrollTxEnvelope {
             Self::Eip2930(t) => t.eip2718_encoded_length(),
             Self::Eip1559(t) => t.eip2718_encoded_length(),
             Self::Eip7702(t) => t.eip2718_encoded_length(),
+            Self::Eip8141(t) => t.encode_2718_len(),
             Self::L1Message(t) => t.eip2718_encoded_length(),
         }
     }
@@ -420,6 +487,7 @@ impl ScrollTxEnvelope {
             Self::Eip2930(t) => Some(*t.signature()),
             Self::Eip1559(t) => Some(*t.signature()),
             Self::Eip7702(t) => Some(*t.signature()),
+            Self::Eip8141(_) => None,
             Self::L1Message(_) => None,
         }
     }
@@ -432,6 +500,7 @@ impl ScrollTxEnvelope {
             Self::Eip2930(tx) => Ok(tx.into()),
             Self::Eip1559(tx) => Ok(tx.into()),
             Self::Eip7702(tx) => Ok(tx.into()),
+            Self::Eip8141(tx) => Ok(tx.into()),
             Self::L1Message(tx) => Err(ValueError::new(tx.into(), "L1 messages cannot be pooled")),
         }
     }
@@ -449,6 +518,7 @@ impl ScrollTransaction for ScrollTxEnvelope {
     fn is_l1_message(&self) -> bool {
         match self {
             Self::Legacy(_) | Self::Eip2930(_) | Self::Eip1559(_) | Self::Eip7702(_) => false,
+            Self::Eip8141(_) => false,
             Self::L1Message(_) => true,
         }
     }
@@ -456,6 +526,7 @@ impl ScrollTransaction for ScrollTxEnvelope {
     fn queue_index(&self) -> Option<u64> {
         match self {
             Self::Legacy(_) | Self::Eip2930(_) | Self::Eip1559(_) | Self::Eip7702(_) => None,
+            Self::Eip8141(_) => None,
             Self::L1Message(tx) => Some(tx.queue_index),
         }
     }
@@ -469,6 +540,7 @@ impl ToTxCompact for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.tx().to_compact(buf),
             Self::Eip1559(tx) => tx.tx().to_compact(buf),
             Self::Eip7702(tx) => tx.tx().to_compact(buf),
+            Self::Eip8141(tx) => tx.to_compact(buf),
             Self::L1Message(tx) => tx.to_compact(buf),
         };
     }
@@ -500,6 +572,10 @@ impl FromTxCompact for ScrollTxEnvelope {
                 let tx = Signed::new_unhashed(tx, signature);
                 (Self::Eip7702(tx), buf)
             }
+            ScrollTxType::Eip8141 => {
+                let (tx, buf) = TxEip8141::from_compact(buf, buf.len());
+                (Self::Eip8141(tx.seal_slow()), buf)
+            }
             ScrollTxType::L1Message => {
                 let (tx, buf) = TxL1Message::from_compact(buf, buf.len());
                 let tx = Sealed::new(tx);
@@ -516,6 +592,7 @@ impl TxHashRef for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.hash(),
             Self::Eip1559(tx) => tx.hash(),
             Self::Eip7702(tx) => tx.hash(),
+            Self::Eip8141(tx) => tx.hash_ref(),
             Self::L1Message(tx) => tx.hash_ref(),
         }
     }
@@ -532,6 +609,7 @@ impl Envelope for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.signature(),
             Self::Eip1559(tx) => tx.signature(),
             Self::Eip7702(tx) => tx.signature(),
+            Self::Eip8141(_) => return None,
             Self::L1Message(_) => &L1_MESSAGE_SIGNATURE,
         })
     }
@@ -583,6 +661,7 @@ impl Decodable2718 for ScrollTxEnvelope {
             ScrollTxType::Eip2930 => Ok(Self::Eip2930(TxEip2930::rlp_decode_signed(buf)?)),
             ScrollTxType::Eip1559 => Ok(Self::Eip1559(TxEip1559::rlp_decode_signed(buf)?)),
             ScrollTxType::Eip7702 => Ok(Self::Eip7702(TxEip7702::rlp_decode_signed(buf)?)),
+            ScrollTxType::Eip8141 => Ok(Self::Eip8141(TxEip8141::decode(buf)?.seal_slow())),
             ScrollTxType::L1Message => Ok(Self::L1Message(TxL1Message::decode(buf)?.seal_slow())),
             ScrollTxType::Legacy => Err(alloy_rlp::Error::Custom(
                 "type-0 eip2718 transactions are not supported",
@@ -603,6 +682,7 @@ impl Encodable2718 for ScrollTxEnvelope {
             Self::Eip2930(_) => Some(ScrollTxType::Eip2930 as u8),
             Self::Eip1559(_) => Some(ScrollTxType::Eip1559 as u8),
             Self::Eip7702(_) => Some(ScrollTxType::Eip7702 as u8),
+            Self::Eip8141(_) => Some(ScrollTxType::Eip8141 as u8),
             Self::L1Message(_) => Some(ScrollTxType::L1Message as u8),
         }
     }
@@ -624,6 +704,7 @@ impl Encodable2718 for ScrollTxEnvelope {
             Self::Eip7702(tx) => {
                 tx.eip2718_encode(out);
             }
+            Self::Eip8141(tx) => tx.encode_2718(out),
             Self::L1Message(tx) => {
                 tx.eip2718_encode(out);
             }
@@ -632,12 +713,13 @@ impl Encodable2718 for ScrollTxEnvelope {
 
     fn trie_hash(&self) -> B256 {
         match self {
-            Self::Legacy(tx) => *tx.hash(),
-            Self::Eip2930(tx) => *tx.hash(),
-            Self::Eip1559(tx) => *tx.hash(),
-            Self::Eip7702(tx) => *tx.hash(),
-            Self::L1Message(tx) => tx.seal(),
+            Self::Eip8141(tx) => tx.inner().trie_hash(),
+            _ => *self.tx_hash(),
         }
+    }
+
+    fn canonical_hash(&self) -> B256 {
+        *self.tx_hash()
     }
 }
 
@@ -649,6 +731,7 @@ impl alloy_consensus::transaction::SignerRecoverable for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.signature_hash(),
             Self::Eip1559(tx) => tx.signature_hash(),
             Self::Eip7702(tx) => tx.signature_hash(),
+            Self::Eip8141(tx) => return Ok(tx.sender),
             Self::L1Message(tx) => return Ok(tx.sender),
         };
         let signature = self
@@ -663,6 +746,7 @@ impl alloy_consensus::transaction::SignerRecoverable for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.signature_hash(),
             Self::Eip1559(tx) => tx.signature_hash(),
             Self::Eip7702(tx) => tx.signature_hash(),
+            Self::Eip8141(tx) => return Ok(tx.sender),
             Self::L1Message(tx) => return Ok(tx.sender),
         };
         let signature = self
@@ -708,6 +792,8 @@ mod serde_from {
         Eip1559(Signed<TxEip1559>),
         #[serde(rename = "0x4", alias = "0x04")]
         Eip7702(Signed<TxEip7702>),
+        #[serde(rename = "0x6", alias = "0x06")]
+        Eip8141(Sealed<TxEip8141>),
         #[serde(
             rename = "0x7e",
             alias = "0x7E",
@@ -732,6 +818,7 @@ mod serde_from {
                 TaggedTxEnvelope::Eip2930(signed) => Self::Eip2930(signed),
                 TaggedTxEnvelope::Eip1559(signed) => Self::Eip1559(signed),
                 TaggedTxEnvelope::Eip7702(signed) => Self::Eip7702(signed),
+                TaggedTxEnvelope::Eip8141(tx) => Self::Eip8141(tx),
                 TaggedTxEnvelope::L1Message(tx) => Self::L1Message(tx),
             }
         }
@@ -744,6 +831,7 @@ mod serde_from {
                 ScrollTxEnvelope::Eip2930(signed) => Self::Eip2930(signed),
                 ScrollTxEnvelope::Eip1559(signed) => Self::Eip1559(signed),
                 ScrollTxEnvelope::Eip7702(signed) => Self::Eip7702(signed),
+                ScrollTxEnvelope::Eip8141(tx) => Self::Eip8141(tx),
                 ScrollTxEnvelope::L1Message(tx) => Self::L1Message(tx),
             }
         }
@@ -801,6 +889,9 @@ pub(super) mod serde_bincode_compat {
             /// Borrowed deposit transaction data.
             transaction: TxL1Message,
         },
+        // Append new variants to preserve historical bincode discriminants.
+        /// Frame transaction, encoded canonically for bincode compatibility.
+        Eip8141(alloy_consensus::transaction::serde_bincode_compat::TxEip8141<'a>),
     }
 
     impl<'a> From<&'a super::ScrollTxEnvelope> for ScrollTxEnvelope<'a> {
@@ -822,6 +913,7 @@ pub(super) mod serde_bincode_compat {
                     signature: *signed_7702.signature(),
                     transaction: signed_7702.tx().into(),
                 },
+                super::ScrollTxEnvelope::Eip8141(tx) => Self::Eip8141(tx.inner().into()),
                 super::ScrollTxEnvelope::L1Message(sealed_l1_message) => Self::TxL1Message {
                     hash: sealed_l1_message.seal(),
                     transaction: sealed_l1_message.inner().clone(),
@@ -849,6 +941,7 @@ pub(super) mod serde_bincode_compat {
                     signature,
                     transaction,
                 } => Self::Eip7702(Signed::new_unhashed(transaction.into(), signature)),
+                ScrollTxEnvelope::Eip8141(tx) => Self::Eip8141(Sealed::new(tx.into())),
                 ScrollTxEnvelope::TxL1Message { hash, transaction } => {
                     Self::L1Message(Sealed::new_unchecked(transaction, hash))
                 }
@@ -887,6 +980,22 @@ pub(super) mod serde_bincode_compat {
         use serde::{Deserialize, Serialize};
         use serde_with::serde_as;
 
+        #[test]
+        fn bincode_preserves_l1_discriminant_and_frame_payload() {
+            let old = super::super::ScrollTxEnvelope::from(crate::TxL1Message::default());
+            let bytes = bincode::serialize(&ScrollTxEnvelope::from(&old)).unwrap();
+            assert_eq!(&bytes[..4], &4u32.to_le_bytes());
+            let frame = super::super::ScrollTxEnvelope::from(alloy_consensus::TxEip8141 {
+                chain_id: 20,
+                sender: alloy_primitives::Address::repeat_byte(0xa0),
+                frames: vec![alloy_eips::eip8141::Frame::default()],
+                ..Default::default()
+            });
+            let encoded = bincode::serialize(&ScrollTxEnvelope::from(&frame)).unwrap();
+            let decoded: ScrollTxEnvelope<'_> = bincode::deserialize(&encoded).unwrap();
+            assert_eq!(super::super::ScrollTxEnvelope::from(decoded), frame);
+        }
+
         /// Tests a bincode round-trip for `ScrollTxEnvelope` using an arbitrary instance.
         #[test]
         fn test_scroll_tx_envelope_bincode_roundtrip_arbitrary() {
@@ -920,6 +1029,95 @@ mod tests {
     use super::*;
     use alloc::vec;
     use alloy_primitives::{Address, Bytes, U256, hex};
+
+    #[test]
+    fn devnet_one_proof_preserves_rpc_id_and_network_hash_across_encodings() {
+        use alloy_consensus::SignableTransaction;
+
+        // Independently RLP-encoded secp256k1 claim with a 65-byte witness.
+        // Signing sets the proof flag to 0x40 and replaces the witness with its
+        // big-endian u32 length (00 00 00 41) before hashing with SHAKE256.
+        let raw = hex!(
+            "06f8d001c007941111111111111111111111111111111111111111f8aff8a20380"
+            "9400000000000000000000000000000000000081a1c4820c1c8080b8832020"
+            "0000000000000000000000001111111111111111111111111111111111111111"
+            "0000000000000000000000000000000000000000000000000000000000000000"
+            "0707070707070707070707070707070707070707070707070707070707070707"
+            "070707070707070707070707070707070707070707070707070707070707070707"
+            "ca010380c4822710808000c5830186a001c0"
+        );
+        let rpc_id = B256::from(hex!(
+            "69c41ff677996b0ad141b68c1ad66fa80ddd289aad8f35b90bb7232b0790df9b"
+        ));
+        let network_hash = alloy_primitives::keccak256(raw);
+        let envelope = ScrollTxEnvelope::decode_2718_exact(&raw).unwrap();
+        let typed = ScrollTypedTransaction::from(envelope.clone());
+        assert_eq!(SignableTransaction::signature_hash(&typed), rpc_id);
+        assert_eq!(*envelope.tx_hash(), rpc_id);
+        assert_eq!(envelope.canonical_hash(), rpc_id);
+        assert_eq!(envelope.trie_hash(), network_hash);
+
+        let pooled = ScrollPooledTransaction::decode_2718_exact(&raw).unwrap();
+        assert_eq!(envelope.clone().try_into_pooled().unwrap(), pooled);
+        assert_eq!(pooled.signature_hash(), rpc_id);
+        assert_eq!(*pooled.tx_hash(), network_hash);
+        assert_eq!(pooled.canonical_hash(), network_hash);
+        assert_eq!(pooled.clone().into_scroll_envelope(), envelope);
+        assert_eq!(*pooled.into_envelope().tx_hash(), rpc_id);
+
+        #[cfg(feature = "reth-codec")]
+        {
+            let mut bytes = vec![];
+            let len = Compact::to_compact(&envelope, &mut bytes);
+            let (stored, rest) = <ScrollTxEnvelope as Compact>::from_compact(&bytes, len);
+            assert!(rest.is_empty());
+            assert_eq!(*stored.tx_hash(), rpc_id);
+            assert_eq!(stored.encoded_2718(), raw);
+        }
+    }
+
+    #[test]
+    fn frame_encoding_matches_upstream_and_recovers_explicit_sender() {
+        let payload = TxEip8141 {
+            chain_id: 20,
+            sender: Address::repeat_byte(0xa0),
+            frames: vec![alloy_eips::eip8141::Frame::default()],
+            fees: alloy_eips::eip8141::TransactionFees {
+                max_fee: U256::MAX,
+                max_priority_fee_per_gas: U256::ONE,
+            },
+            ..Default::default()
+        };
+        let envelope: ScrollTxEnvelope = payload.clone().into();
+        let upstream = alloy_consensus::TxEnvelope::Eip8141(payload.clone().seal_slow());
+        let encoded = envelope.encoded_2718();
+        assert_eq!(encoded, upstream.encoded_2718());
+        assert_eq!(envelope.tx_hash(), upstream.tx_hash());
+        assert_eq!(
+            ScrollTxEnvelope::decode_2718(&mut encoded.as_slice()).unwrap(),
+            envelope
+        );
+        assert_eq!(
+            alloy_consensus::transaction::SignerRecoverable::recover_signer(&envelope).unwrap(),
+            payload.sender
+        );
+        let pooled = ScrollPooledTransaction::try_from(envelope.clone()).unwrap();
+        assert_eq!(pooled.encoded_2718(), encoded);
+        #[cfg(feature = "serde")]
+        assert_eq!(
+            serde_json::from_str::<ScrollTxEnvelope>(&serde_json::to_string(&envelope).unwrap())
+                .unwrap(),
+            envelope
+        );
+        #[cfg(feature = "reth-codec")]
+        {
+            let mut bytes = vec![];
+            let len = Compact::to_compact(&envelope, &mut bytes);
+            let (decoded, rest) = <ScrollTxEnvelope as Compact>::from_compact(&bytes, len);
+            assert!(rest.is_empty());
+            assert_eq!(decoded, envelope);
+        }
+    }
 
     #[test]
     fn test_tx_gas_limit() {

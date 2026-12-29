@@ -47,7 +47,7 @@ pub use base_fee::{
     max_l2_base_fee_at_timestamp, next_block_base_fee_with_overhead,
 };
 mod l1;
-pub use l1::RethL1BlockInfo;
+pub use l1::{RethL1BlockInfo, frame_execution_fee_cap};
 mod spec;
 pub use spec::spec_id_at_timestamp_and_number;
 mod system_caller;
@@ -167,6 +167,29 @@ impl Evm for ScrollEvm<'_> {
             .transact(&Self::transaction_with_compression(tx))
             .map(|executed| executed.detach())
             .map_err(map_handler_error)
+    }
+
+    fn validate_frame_prefix_with_inspector<I>(
+        &mut self,
+        tx: &Recovered<Self::Transaction>,
+        prefix_end: usize,
+        mut inspector: I,
+    ) -> (
+        I,
+        Result<evm2::ethereum::eip8141::FrameValidationResult, BlockExecutionError>,
+    )
+    where
+        I: Inspector<DogeOSTypes>,
+    {
+        let result = self
+            .inner
+            .validate_frame_prefix_with_inspector(
+                &Self::transaction_with_compression(tx),
+                prefix_end,
+                &mut inspector,
+            )
+            .map_err(map_handler_error);
+        (inspector, result)
     }
 
     fn transact_commit(

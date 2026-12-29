@@ -13,6 +13,7 @@ impl InMemorySize for ScrollTypedTransaction {
             Self::Eip2930(tx) => tx.size(),
             Self::Eip1559(tx) => tx.size(),
             Self::Eip7702(tx) => tx.size(),
+            Self::Eip8141(tx) => tx.size(),
             Self::L1Message(tx) => tx.size(),
         }
     }
@@ -25,6 +26,7 @@ impl InMemorySize for ScrollPooledTransaction {
             Self::Eip2930(tx) => tx.size(),
             Self::Eip1559(tx) => tx.size(),
             Self::Eip7702(tx) => tx.size(),
+            Self::Eip8141(tx) => tx.size(),
         }
     }
 }
@@ -36,6 +38,7 @@ impl InMemorySize for ScrollTxEnvelope {
             Self::Eip2930(tx) => tx.size(),
             Self::Eip1559(tx) => tx.size(),
             Self::Eip7702(tx) => tx.size(),
+            Self::Eip8141(tx) => tx.size(),
             Self::L1Message(tx) => tx.size(),
         }
     }

@@ -110,6 +110,7 @@ impl CodeWitnessHandle {
         CodeWitnessInspector {
             handle: self.clone(),
             pending_access: None,
+            recovered_signer: None,
         }
     }
 
@@ -165,6 +166,7 @@ impl CodeWitnessHandle {
 pub struct CodeWitnessInspector {
     handle: CodeWitnessHandle,
     pending_access: Option<Address>,
+    recovered_signer: Option<Address>,
 }
 
 impl CodeWitnessInspector {
@@ -219,6 +221,27 @@ impl CodeWitnessInspector {
 }
 
 impl Inspector<DogeOSTypes> for CodeWitnessInspector {
+    fn frame_start(
+        &mut self,
+        _: usize,
+        frame: &alloy_eips::eip8141::Frame,
+        host: &mut evm2::Evm<'_, DogeOSTypes>,
+    ) {
+        use alloy_eips::eip8141::{FrameMode, SET_DELEGATE_SELECTOR, SET_KEY_SELECTOR};
+
+        // Native default-account migration can queue a marker without executing
+        // SETSELFDELEGATE. As with that opcode, reserve even if the action later reverts.
+        // EIP-8141 sets ORIGIN to the sender before entering a Sender frame.
+        let sender = host.tx_env().origin;
+        if frame.mode == FrameMode::Sender
+            && frame.resolved_target(sender) == sender
+            && (frame.data.starts_with(&SET_DELEGATE_SELECTOR)
+                || frame.data.starts_with(&SET_KEY_SELECTOR))
+        {
+            self.handle.lock().reserve(23);
+        }
+    }
+
     fn initialize_interp(&mut self, interp: &mut Interpreter<'_, '_, DogeOSTypes>) {
         self.initial_codes(interp.host());
         // CREATE initcode comes from calldata, while CALL bytecode is a witness dependency.
@@ -245,6 +268,13 @@ impl Inspector<DogeOSTypes> for CodeWitnessInspector {
             return;
         }
         meter.steps = meter.steps.saturating_add(1);
+        if interp.opcode() == op::SETSELFDELEGATE
+            && interp.host().feature(evm2::EvmFeatures::EIP7851)
+        {
+            // The marker is applied after execution, so reserve it before the write. This is
+            // conservative for failed, repeated or reverted operations, like EIP-7702 above.
+            meter.reserve(23);
+        }
         self.pending_access = match interp.opcode() {
             op::EXTCODESIZE | op::EXTCODECOPY => interp
                 .stack()
@@ -285,12 +315,20 @@ impl Inspector<DogeOSTypes> for CodeWitnessInspector {
         }
         None
     }
+    fn ecrecover(&mut self, address: Address, _: B256, _: bool) {
+        self.recovered_signer = Some(address);
+    }
     fn call_end(
         &mut self,
-        _: &mut Interpreter<'_, '_, DogeOSTypes>,
+        interp: &mut Interpreter<'_, '_, DogeOSTypes>,
         message: &Message<DogeOSTypes>,
         _: &mut MessageResult<DogeOSTypes>,
     ) {
+        if let Some(address) = self.recovered_signer.take() {
+            // EIP-8151 has already loaded the recovered account's code, even if the
+            // signature is rejected. Observe it before the caller can revert or replace it.
+            self.account_code(interp.host(), address);
+        }
         self.handle.lock().record(
             message.code.hash_slow(),
             message.code.original_byte_slice().len(),
@@ -380,6 +418,145 @@ mod tests {
         ))
         .unwrap()
         .result
+    }
+
+    #[test]
+    fn native_delegation_reserves_a_marker_without_an_opcode() {
+        use alloy_consensus::TxEip8141;
+        use alloy_eips::eip8141::{
+            Frame, FrameLimits, FrameMode, FrameStatus, SECP256K1_VERIFIER, SET_DELEGATE_SELECTOR,
+            TransactionFees,
+        };
+
+        let key = k256::ecdsa::SigningKey::from_slice(&[7; 32]).unwrap();
+        let sender =
+            Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+        let proof = [
+            &[32, 32][..],
+            sender.into_word().as_slice(),
+            &[0; 32],
+            &[0; 65],
+        ]
+        .concat();
+        let limits = FrameLimits {
+            execution: 50_000,
+            state: 0,
+        };
+        let mut tx = TxEip8141 {
+            chain_id: 1,
+            sender,
+            frames: vec![
+                Frame {
+                    mode: FrameMode::Proof,
+                    target: SECP256K1_VERIFIER.into(),
+                    limits,
+                    data: proof.into(),
+                    ..Default::default()
+                },
+                Frame {
+                    mode: FrameMode::Verify,
+                    target: sender.into(),
+                    flags: 3,
+                    limits,
+                    ..Default::default()
+                },
+                Frame {
+                    mode: FrameMode::Sender,
+                    data: [&SET_DELEGATE_SELECTOR[..], address(0x80).as_slice()]
+                        .concat()
+                        .into(),
+                    limits: FrameLimits {
+                        state: 50_000,
+                        ..limits
+                    },
+                    ..Default::default()
+                },
+            ],
+            fees: TransactionFees {
+                max_fee: U256::from(1_000_000),
+                max_priority_fee_per_gas: U256::ONE,
+            },
+            ..Default::default()
+        };
+        let (signature, recovery) = key.sign_prehash_recoverable(tx.signature_hash().as_slice());
+        let mut data = tx.frames[0].data.to_vec();
+        data[66] = recovery.to_byte();
+        data[67..].copy_from_slice(signature.to_bytes().as_slice());
+        tx.frames[0].data = data.into();
+        let request = Recovered::new_unchecked(
+            DogeOSTransaction {
+                envelope: tx.into(),
+                l1_fee: L1FeeInputs {
+                    rlp_bytes: Some(Bytes::new()),
+                    compression_ratio: Some(crate::TX_L1_FEE_PRECISION_U256),
+                    compressed_size: Some(0),
+                },
+            },
+            sender,
+        );
+        let mut db = InMemoryDB::default();
+        db.insert_account_info(
+            &sender,
+            AccountInfo::default().with_balance(U256::from(10_000_000)),
+        );
+        // The three-byte prefix and 20-byte address exceed a 22-byte block budget.
+        let meter = CodeWitnessHandle::new(22, u64::MAX);
+        meter.begin_transaction();
+        let mut evm = ScrollEvmFactory.create_evm_with_inspector(
+            db,
+            env(DogeOSSpecId::KASEI),
+            meter.inspector(),
+        );
+        let result = evm.transact(&request).unwrap().result;
+        assert_eq!(
+            result.frame.unwrap().receipts[2].status,
+            FrameStatus::Success
+        );
+        assert_eq!(meter.transaction_code_bytes(), 23);
+        assert_eq!(meter.exceeded(), Some(CodeWitnessLimit::CodeBytes));
+        assert!(!meter.accept_transaction());
+    }
+
+    #[test]
+    fn kasei_ecrecover_rejects_contract_signers_and_meters_their_code() {
+        let key = k256::ecdsa::SigningKey::from_slice(&[0x11; 32]).unwrap();
+        let recovered =
+            Address::from_raw_public_key(&key.verifying_key().to_sec1_point(false).as_bytes()[1..]);
+        let digest = [0x42; 32];
+        let (signature, recovery_id) = key.sign_prehash_recoverable(&digest);
+        let mut input = vec![0; 128];
+        input[..32].copy_from_slice(&digest);
+        input[63] = 27 + recovery_id.to_byte();
+        input[64..].copy_from_slice(&signature.to_bytes());
+        for spec in [DogeOSSpecId::TSUKI_V2, DogeOSSpecId::KASEI] {
+            let mut db = InMemoryDB::default();
+            insert(&mut db, recovered, vec![op::STOP; 1024]);
+            let meter = CodeWitnessHandle::new(1023, u64::MAX);
+            meter.begin_transaction();
+            let mut evm =
+                ScrollEvmFactory.create_evm_with_inspector(&mut db, env(spec), meter.inspector());
+            let result = evm
+                .transact(&transaction(
+                    TxLegacy {
+                        to: address(1).into(),
+                        gas_limit: 100_000,
+                        input: input.clone().into(),
+                        ..Default::default()
+                    },
+                    address(0xa0),
+                ))
+                .unwrap()
+                .result;
+            assert!(result.is_success());
+            if spec == DogeOSSpecId::KASEI {
+                assert!(result.output.is_empty());
+                assert_eq!(meter.transaction_code_bytes(), 1024);
+                assert_eq!(meter.exceeded(), Some(CodeWitnessLimit::CodeBytes));
+            } else {
+                assert_eq!(result.output.as_ref(), recovered.into_word().as_slice());
+                assert_eq!(meter.exceeded(), None);
+            }
+        }
     }
 
     #[test]
