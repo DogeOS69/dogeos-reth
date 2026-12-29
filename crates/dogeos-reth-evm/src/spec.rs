@@ -1,7 +1,7 @@
 use dogeos_evm2::DogeOSSpecId as ScrollSpecId;
 use dogeos_hardforks::{DogeosHardfork, DogeosHardforks};
 
-/// Maps the retained Feynman+ hardfork schedule to `revm-scroll` specification IDs.
+/// Maps the DogeOS hardfork schedule to evm2 adapter specification IDs.
 pub fn spec_id_at_timestamp_and_number(
     timestamp: u64,
     number: u64,
@@ -12,7 +12,9 @@ pub fn spec_id_at_timestamp_and_number(
             .dogeos_fork_activation(fork)
             .active_at_timestamp_or_number(timestamp, number)
     };
-    if active(DogeosHardfork::TsukiV2) {
+    if active(DogeosHardfork::Kasei) {
+        ScrollSpecId::KASEI
+    } else if active(DogeosHardfork::TsukiV2) {
         ScrollSpecId::TSUKI_V2
     } else if active(DogeosHardfork::Tsuki) {
         ScrollSpecId::TSUKI

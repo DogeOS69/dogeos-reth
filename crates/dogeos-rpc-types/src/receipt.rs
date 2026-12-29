@@ -40,7 +40,7 @@ impl alloy_network_primitives::ReceiptResponse for ScrollTransactionReceipt {
     fn gas_used(&self) -> u64 {
         self.inner.gas_used()
     }
-    fn effective_gas_price(&self) -> u128 {
+    fn effective_gas_price(&self) -> alloy_primitives::U256 {
         self.inner.effective_gas_price()
     }
     fn blob_gas_used(&self) -> Option<u64> {

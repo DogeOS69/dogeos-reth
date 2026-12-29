@@ -90,7 +90,7 @@ where
 {
     pub fn into_rpc(self) -> Result<RpcModule<Self>, jsonrpsee::core::RegisterMethodError> {
         let mut module = RpcModule::new(self);
-        module.register_async_method("dogeos_estimateFee", |params, api, _| async move {
+        module.register_async_method("dogeos_estimateFee", |params, api| async move {
             let mut params = params.sequence();
             let request = params.next::<ScrollTransactionRequest>()?;
             let block = params.optional_next::<BlockId>()?.unwrap_or_default();
@@ -100,7 +100,7 @@ where
         // that reads as l2geth's uint64 up to 2^64 but, unlike it, is not cut off above (the L1
         // fee is capped at 2^96 since Tsuki). Like l2geth it does not execute the transaction,
         // and prices it with the request's gas or, when absent, the RPC gas cap.
-        module.register_async_method("scroll_estimateL1DataFee", |params, api, _| async move {
+        module.register_async_method("scroll_estimateL1DataFee", |params, api| async move {
             let mut params = params.sequence();
             let request = params.next::<ScrollTransactionRequest>()?;
             let block = params

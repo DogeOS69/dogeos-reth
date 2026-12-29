@@ -52,6 +52,10 @@ where
     type Consensus = Cons;
     type Pooled = Pooled;
 
+    fn pooled_into_consensus(tx: Self::Pooled) -> Self::Consensus {
+        tx.into()
+    }
+
     fn clone_into_consensus(&self) -> Recovered<Self::Consensus> {
         self.inner.transaction().clone()
     }

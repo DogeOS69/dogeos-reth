@@ -81,7 +81,7 @@ where
     /// Builds the `eth_sendRawTransaction` replacement method.
     pub fn into_rpc(self) -> Result<RpcModule<Self>, jsonrpsee::core::RegisterMethodError> {
         let mut module = RpcModule::new(self);
-        module.register_async_method("eth_sendRawTransaction", |params, api, _| async move {
+        module.register_async_method("eth_sendRawTransaction", |params, api| async move {
             let raw = params.one::<Bytes>()?;
             api.send_raw_transaction(raw)
                 .await

@@ -52,3 +52,15 @@ activation, with withdrawals drained, an operator must confirm with `eth_getCode
 has the legacy code (`0xdc3a5ee2…d50c`) and that slots 0 and 1 match the frozen snapshot the
 converted bridge was built from, then re-check both slots at the parent of the first TsukiV2
 block.
+
+# Kasei activation boundary
+
+`config.kaseiTime` optionally schedules Kasei after TsukiV2. Numeric, decimal-string
+and hexadecimal-string timestamps are accepted. It requires `tsukiV2Time` and must
+not precede it; equal timestamps are allowed. An absent or null value means never.
+Mainnet, Chikyu and dev leave Kasei unscheduled by default.
+
+At the boundary, import, Engine payload conversion and payload building select
+`DogeOSSpecId::KASEI`. A future activation participates in the existing fork-ID
+schedule without changing the genesis block hash. Kasei currently inherits TsukiV2
+execution rules: this configuration entry does not yet enable the Kasei EIPs.

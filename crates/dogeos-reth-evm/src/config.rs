@@ -331,6 +331,53 @@ mod tests {
     use reth_primitives_traits::RecoveredBlock;
 
     #[test]
+    fn kasei_boundary_is_shared_by_import_payload_and_block_building() {
+        let activation = DOGEOS_MAINNET.genesis_timestamp() + 100;
+        let mut genesis = DOGEOS_MAINNET.genesis().clone();
+        genesis
+            .config
+            .extra_fields
+            .insert("kaseiTime".into(), activation.into());
+        let config =
+            ScrollEvmConfig::dogeos(Arc::new(DogeosChainSpec::from_custom_genesis(genesis)));
+        for (timestamp, expected) in [
+            (activation - 1, ScrollSpecId::TSUKI_V2),
+            (activation, ScrollSpecId::KASEI),
+            (activation + 1, ScrollSpecId::KASEI),
+        ] {
+            let header = Header {
+                timestamp,
+                number: 2,
+                ..Default::default()
+            };
+            assert_eq!(config.evm_env(&header).unwrap().spec, expected);
+            let parent = Header {
+                timestamp: timestamp - 1,
+                number: 1,
+                ..Default::default()
+            };
+            let attributes = ScrollNextBlockEnvAttributes {
+                timestamp,
+                suggested_fee_recipient: Address::ZERO,
+                gas_limit: 30_000_000,
+                base_fee: 1,
+            };
+            assert_eq!(
+                config.next_evm_env(&parent, &attributes).unwrap().spec,
+                expected
+            );
+            let payload = ExecutionData::from_block_unchecked(
+                B256::ZERO,
+                &Block::<ScrollTransactionSigned> {
+                    header,
+                    body: Default::default(),
+                },
+            );
+            assert_eq!(config.evm_env_for_payload(&payload).unwrap().spec, expected);
+        }
+    }
+
+    #[test]
     fn supported_mainnet_selects_tsuki_v2_at_genesis() {
         let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
         for (timestamp, number) in [(0, 0), (DOGEOS_MAINNET.genesis_timestamp() + 1, 1)] {

@@ -1,32 +1,33 @@
 use crate::{
     AnnounceBlockError,
+    connections::Connections,
     protocol::{NewBlock, ScrollMessage, ScrollWireEvent},
 };
-use futures::StreamExt;
+use futures::Stream;
 use reth_network_api::PeerId;
 use std::{
-    collections::{HashMap, hash_map::Entry},
-    future::Future,
     pin::Pin,
     task::{Context, Poll},
 };
-use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender};
-use tokio_stream::wrappers::UnboundedReceiverStream;
+use tokio::sync::mpsc;
 
 pub const LRU_CACHE_SIZE: u32 = 100;
 
+/// Bounded block delivery and shared current connection state returned by the protocol handler.
+#[derive(Debug)]
+pub struct ScrollWireEvents {
+    pub(crate) blocks: mpsc::Receiver<ScrollWireEvent>,
+    pub(crate) connections: Connections,
+}
+
 #[derive(Debug)]
 pub struct ScrollWireManager {
-    events: UnboundedReceiverStream<ScrollWireEvent>,
-    connections: HashMap<PeerId, UnboundedSender<ScrollMessage>>,
+    pub(crate) events: ScrollWireEvents,
 }
 
 impl ScrollWireManager {
-    pub fn new(events: UnboundedReceiver<ScrollWireEvent>) -> Self {
-        Self {
-            events: events.into(),
-            connections: HashMap::new(),
-        }
+    pub const fn new(events: ScrollWireEvents) -> Self {
+        Self { events }
     }
 
     pub fn announce_block(
@@ -34,48 +35,26 @@ impl ScrollWireManager {
         peer_id: PeerId,
         block: &NewBlock,
     ) -> Result<(), AnnounceBlockError> {
-        let Entry::Occupied(connection) = self.connections.entry(peer_id) else {
-            return Err(AnnounceBlockError::PeerNotConnected(peer_id));
-        };
-        if connection
-            .get()
-            .send(ScrollMessage::new_block(block.clone()))
-            .is_err()
-        {
-            connection.remove();
-            return Err(AnnounceBlockError::SendFailed(peer_id));
-        }
-        Ok(())
+        self.events
+            .connections
+            .send(peer_id, ScrollMessage::new_block(block.clone()))
     }
 
-    pub fn connected_peers(&self) -> impl Iterator<Item = &PeerId> {
-        self.connections.keys()
+    /// Snapshot current peers; connection registration/closure never waits for block consumption.
+    pub fn connected_peers(&self) -> impl Iterator<Item = PeerId> {
+        self.events.connections.peers()
     }
 
     pub fn is_connected(&self, peer_id: PeerId) -> bool {
-        self.connections.contains_key(&peer_id)
+        self.events.connections.contains(peer_id)
     }
 }
 
-impl Future for ScrollWireManager {
-    type Output = ScrollWireEvent;
+impl Stream for ScrollWireManager {
+    type Item = ScrollWireEvent;
 
-    fn poll(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Self::Output> {
-        let this = self.get_mut();
-        while let Poll::Ready(event) = this.events.poll_next_unpin(cx) {
-            match event {
-                Some(event @ ScrollWireEvent::NewBlock { .. }) => return Poll::Ready(event),
-                Some(ScrollWireEvent::ConnectionEstablished {
-                    peer_id,
-                    to_connection,
-                    ..
-                }) => {
-                    this.connections.insert(peer_id, to_connection);
-                }
-                None => break,
-            }
-        }
-        Poll::Pending
+    fn poll_next(self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<Option<Self::Item>> {
+        self.get_mut().events.blocks.poll_recv(cx)
     }
 }
 
@@ -84,123 +63,84 @@ mod tests {
     use super::*;
     use alloy_primitives::{Signature, U256};
     use dogeos_reth_primitives::DogeosBlock;
-    use reth_network::Direction;
+    use futures::{FutureExt, StreamExt};
 
-    #[test]
-    fn tracks_connection_and_announces_after_signed_block_event() {
-        let peer_id = PeerId::random();
-        let (event_sender, events) = tokio::sync::mpsc::unbounded_channel();
-        let (to_connection, mut outbound) = tokio::sync::mpsc::unbounded_channel();
-        event_sender
-            .send(ScrollWireEvent::connection_established(
-                Direction::Incoming,
-                peer_id,
-                to_connection,
-            ))
-            .unwrap();
-        event_sender
-            .send(ScrollWireEvent::new_block(
-                peer_id,
-                DogeosBlock::default(),
-                Signature::new(U256::from(1), U256::from(2), false),
-            ))
-            .unwrap();
+    fn manager() -> ScrollWireManager {
+        let (_, blocks) = mpsc::channel(1);
+        ScrollWireManager::new(ScrollWireEvents {
+            blocks,
+            connections: Connections::default(),
+        })
+    }
 
-        let mut manager = ScrollWireManager::new(events);
-        let event = futures::executor::block_on(&mut manager);
-        assert!(matches!(event, ScrollWireEvent::NewBlock { peer_id: id, .. } if id == peer_id));
-        assert!(manager.is_connected(peer_id));
-
-        let announcement = NewBlock::new(
+    fn announcement() -> NewBlock {
+        NewBlock::new(
             Signature::new(U256::from(3), U256::from(4), true),
             DogeosBlock::default(),
-        );
-        manager.announce_block(peer_id, &announcement).unwrap();
-        assert!(matches!(
-            outbound.try_recv().unwrap().payload,
-            crate::protocol::ScrollMessagePayload::NewBlock(block) if block == announcement
-        ));
+        )
     }
 
     #[test]
-    fn reconnect_replaces_the_stale_connection() {
+    fn registration_and_close_work_while_the_block_queue_is_full() {
+        let (config, encoded) = crate::admission::tests::signed_message();
+        let (mut admission, mut manager) = crate::admission::tests::setup(config, 1);
+        crate::admission::tests::send(&mut admission, encoded, PeerId::random());
         let peer_id = PeerId::random();
-        let (event_sender, events) = tokio::sync::mpsc::unbounded_channel();
-        let (old_connection, mut old_outbound) = tokio::sync::mpsc::unbounded_channel();
-        let (new_connection, mut new_outbound) = tokio::sync::mpsc::unbounded_channel();
-        event_sender
-            .send(ScrollWireEvent::connection_established(
-                Direction::Incoming,
-                peer_id,
-                old_connection,
-            ))
-            .unwrap();
-        event_sender
-            .send(ScrollWireEvent::connection_established(
-                Direction::Incoming,
-                peer_id,
-                new_connection,
-            ))
-            .unwrap();
-        event_sender
-            .send(ScrollWireEvent::new_block(
-                peer_id,
-                DogeosBlock::default(),
-                Signature::new(U256::from(1), U256::from(2), false),
-            ))
-            .unwrap();
+        let (outbound, mut receiver) = mpsc::unbounded_channel();
+        let peer = manager.events.connections.register(peer_id, outbound);
+        assert!(manager.is_connected(peer_id));
+        assert_eq!(manager.connected_peers().collect::<Vec<_>>(), vec![peer_id]);
+        let block = announcement();
+        manager.announce_block(peer_id, &block).unwrap();
+        assert!(matches!(receiver.try_recv().unwrap().payload,
+            crate::protocol::ScrollMessagePayload::NewBlock(actual) if actual == block));
+        drop(peer);
+        assert!(!manager.is_connected(peer_id));
+        assert_eq!(manager.events.blocks.len(), 1);
+        for _ in 0..64 {
+            let (outbound, _receiver) = mpsc::unbounded_channel();
+            let peer = manager
+                .events
+                .connections
+                .register(PeerId::random(), outbound);
+            assert_eq!(manager.connected_peers().count(), 1);
+            drop(peer);
+            assert_eq!(manager.connected_peers().count(), 0);
+        }
+        assert_eq!(manager.events.blocks.len(), 1);
+    }
 
-        let mut manager = ScrollWireManager::new(events);
-        let _ = futures::executor::block_on(&mut manager);
-        let announcement = NewBlock::new(
-            Signature::new(U256::from(3), U256::from(4), true),
-            DogeosBlock::default(),
-        );
-        manager.announce_block(peer_id, &announcement).unwrap();
-
-        assert!(matches!(
-            old_outbound.try_recv(),
-            Err(tokio::sync::mpsc::error::TryRecvError::Disconnected)
-        ));
-        assert!(new_outbound.try_recv().is_ok());
+    #[test]
+    fn stale_close_preserves_replacement_connection() {
+        let mut manager = manager();
+        let peer_id = PeerId::random();
+        let (old, _old_receiver) = mpsc::unbounded_channel();
+        let old_peer = manager.events.connections.register(peer_id, old);
+        let (new, mut new_receiver) = mpsc::unbounded_channel();
+        let new_peer = manager.events.connections.register(peer_id, new);
+        drop(old_peer);
+        assert!(manager.is_connected(peer_id));
+        manager.announce_block(peer_id, &announcement()).unwrap();
+        assert!(new_receiver.try_recv().is_ok());
+        drop(new_peer);
+        assert!(!manager.is_connected(peer_id));
     }
 
     #[test]
     fn failed_send_removes_the_connection() {
+        let mut manager = manager();
         let peer_id = PeerId::random();
-        let (event_sender, events) = tokio::sync::mpsc::unbounded_channel();
-        let (to_connection, outbound) = tokio::sync::mpsc::unbounded_channel();
-        event_sender
-            .send(ScrollWireEvent::connection_established(
-                Direction::Incoming,
-                peer_id,
-                to_connection,
-            ))
-            .unwrap();
-        event_sender
-            .send(ScrollWireEvent::new_block(
-                peer_id,
-                DogeosBlock::default(),
-                Signature::new(U256::from(1), U256::from(2), false),
-            ))
-            .unwrap();
-
-        let mut manager = ScrollWireManager::new(events);
-        let _ = futures::executor::block_on(&mut manager);
-        drop(outbound);
-        let announcement = NewBlock::new(
-            Signature::new(U256::from(3), U256::from(4), true),
-            DogeosBlock::default(),
-        );
-
-        assert!(matches!(
-            manager.announce_block(peer_id, &announcement),
-            Err(AnnounceBlockError::SendFailed(id)) if id == peer_id
-        ));
+        let (outbound, receiver) = mpsc::unbounded_channel();
+        let _peer = manager.events.connections.register(peer_id, outbound);
+        drop(receiver);
+        assert!(matches!(manager.announce_block(peer_id, &announcement()),
+            Err(AnnounceBlockError::SendFailed(id)) if id == peer_id));
         assert!(!manager.is_connected(peer_id));
-        assert!(matches!(
-            manager.announce_block(peer_id, &announcement),
-            Err(AnnounceBlockError::PeerNotConnected(id)) if id == peer_id
-        ));
+        assert!(matches!(manager.announce_block(peer_id, &announcement()),
+            Err(AnnounceBlockError::PeerNotConnected(id)) if id == peer_id));
+    }
+    #[test]
+    fn closed_block_channel_terminates_the_stream() {
+        assert!(matches!(manager().next().now_or_never(), Some(None)));
     }
 }

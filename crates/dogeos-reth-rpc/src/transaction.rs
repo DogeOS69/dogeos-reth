@@ -119,6 +119,11 @@ impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvCo
         request: ScrollTransactionRequest,
         evm_env: &EvmEnvFor<ScrollEvmConfig>,
     ) -> Result<Recovered<DogeOSTransaction>, Self::Error> {
+        if request.is_frame_request() {
+            return Err(EthApiError::InvalidParams(
+                "frame transactions are not supported before Kasei".into(),
+            ));
+        }
         let request = request.into_inner();
         if request.transaction_type == Some(TxType::Eip4844 as u8) {
             return Err(EthApiError::InvalidParams(
@@ -132,6 +137,11 @@ impl TxEnvConverter<ScrollTransactionRequest, ScrollEvmConfig> for ScrollTxEnvCo
             TxEnvelope::Eip2930(tx) => DogeOSEnvelope::Eip2930(tx),
             TxEnvelope::Eip1559(tx) => DogeOSEnvelope::Eip1559(tx),
             TxEnvelope::Eip7702(tx) => DogeOSEnvelope::Eip7702(tx),
+            TxEnvelope::Eip8141(_) => {
+                return Err(EthApiError::InvalidParams(
+                    "frame transactions are not supported before Kasei".into(),
+                ));
+            }
             TxEnvelope::Eip4844(_) => {
                 return Err(EthApiError::InvalidParams(
                     "blob transactions are not supported".into(),
@@ -195,6 +205,33 @@ mod tests {
             .max_priority_fee_per_gas(1);
         let error = ScrollSimTxConverter.convert_sim_tx(request).unwrap_err();
         assert_eq!(error.to_string(), "blob transactions are not supported");
+    }
+
+    #[test]
+    fn frame_requests_are_rejected_by_call_and_simulation() {
+        use dogeos_chainspec::DOGEOS_MAINNET;
+        use reth_chainspec::EthChainSpec;
+        use reth_evm::ConfigureEvm;
+
+        let config = ScrollEvmConfig::dogeos(DOGEOS_MAINNET.clone());
+        let env = config.evm_env(DOGEOS_MAINNET.genesis_header()).unwrap();
+        let typed = ScrollTransactionRequest::default().transaction_type(6);
+        let mut untyped = ScrollTransactionRequest::default();
+        untyped.as_mut().frames = Some(Vec::new());
+        for request in [typed, untyped] {
+            let error = ScrollTxEnvConverter
+                .convert_tx_env(request.clone(), &env)
+                .unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "frame transactions are not supported before Kasei"
+            );
+            let error = ScrollSimTxConverter.convert_sim_tx(request).unwrap_err();
+            assert_eq!(
+                error.to_string(),
+                "frame transactions are not supported before Kasei"
+            );
+        }
     }
 
     #[test]

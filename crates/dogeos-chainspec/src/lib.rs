@@ -369,6 +369,72 @@ mod tests {
     use reth_chainspec::ForkHash;
 
     #[test]
+    fn kasei_custom_genesis_tracks_activation_fork_id_and_roundtrip() {
+        let mut genesis = DOGEOS_MAINNET.genesis().clone();
+        let activation = genesis.timestamp + 100;
+        genesis
+            .config
+            .extra_fields
+            .insert("kaseiTime".into(), activation.into());
+        let spec = DogeosChainSpec::from_custom_genesis(genesis);
+        assert_eq!(spec.genesis_hash(), DOGEOS_MAINNET.genesis_hash());
+        assert!(!spec.is_kasei_active_at_timestamp(activation - 1));
+        assert!(spec.is_kasei_active_at_timestamp(activation));
+        assert!(spec.is_kasei_active_at_timestamp(activation + 1));
+        let base = ForkHash::from(spec.genesis_hash());
+        for (timestamp, expected) in [
+            (
+                activation - 1,
+                ForkId {
+                    hash: base,
+                    next: activation,
+                },
+            ),
+            (
+                activation,
+                ForkId {
+                    hash: base + activation,
+                    next: 0,
+                },
+            ),
+        ] {
+            assert_eq!(
+                spec.fork_id(&Head {
+                    number: 1,
+                    timestamp,
+                    ..Default::default()
+                }),
+                expected
+            );
+            assert_eq!(
+                spec.base_fee_params_at_timestamp(timestamp),
+                DOGEOS_BASE_FEE_PARAMS_TSUKI
+            );
+        }
+        let roundtrip: Genesis =
+            serde_json::from_str(&serde_json::to_string(spec.genesis()).unwrap()).unwrap();
+        assert_eq!(DogeosChainSpec::from_custom_genesis(roundtrip), spec);
+    }
+
+    #[test]
+    fn builtin_kasei_stays_unscheduled_and_builder_can_override_it() {
+        for (builder, original) in [
+            (DogeosChainSpecBuilder::dev(), &**DOGEOS_DEV),
+            (DogeosChainSpecBuilder::dogeos_mainnet(), &**DOGEOS_MAINNET),
+            (DogeosChainSpecBuilder::dogeos_chikyu(), &**DOGEOS_CHIKYU),
+        ] {
+            assert_eq!(original.fork(DogeosHardfork::Kasei), ForkCondition::Never);
+            assert!(!original.is_kasei_active_at_timestamp(u64::MAX));
+            let activation = dogeos_hardforks::CHIKYU_TSUKI_V2_TIMESTAMP + 100;
+            let configured = builder
+                .with_fork(DogeosHardfork::Kasei, ForkCondition::Timestamp(activation))
+                .build(original.config);
+            assert!(!configured.is_kasei_active_at_timestamp(activation - 1));
+            assert!(configured.is_kasei_active_at_timestamp(activation));
+        }
+    }
+
+    #[test]
     fn mainnet_builder_matches_builtin_spec() {
         let spec = DogeosChainSpecBuilder::dogeos_mainnet().build(DOGEOS_MAINNET.config);
         assert_eq!(spec.genesis_hash(), DOGEOS_MAINNET.genesis_hash());
@@ -846,7 +912,7 @@ mod tests {
 
     #[test]
     fn network_fork_ids_match_frozen_genesis() {
-        // Mainnet and dev activate every fork, TsukiV2 included, at genesis.
+        // Mainnet and dev activate forks through TsukiV2 at genesis; Kasei is unscheduled.
         for (spec, hash) in [
             (
                 &*DOGEOS_MAINNET,
@@ -965,7 +1031,17 @@ mod tests {
                         "{name}"
                     );
                 }
-                assert_eq!(spec.latest_fork_id(), spec.inner.latest_fork_id(), "{name}");
+                // Upstream's latest_fork_id assumes the last configured fork is scheduled.
+                // Kasei is explicitly Never, so query its fork-ID oracle at the latest head.
+                assert_eq!(
+                    spec.latest_fork_id(),
+                    spec.inner.fork_id(&Head {
+                        number: u64::MAX,
+                        timestamp: u64::MAX,
+                        ..Default::default()
+                    }),
+                    "{name}"
+                );
             }
 
             // The next fork is announced before activation and changes the hash at it.

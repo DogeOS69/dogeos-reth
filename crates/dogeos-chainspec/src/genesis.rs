@@ -85,11 +85,14 @@ pub struct DogeosHardforkInfo {
     /// Required whenever `tsuki_time` is set, and no earlier than it.
     #[serde(default, deserialize_with = "deserialize_optional_u64_flexible")]
     pub tsuki_v2_time: Option<u64>,
+    /// Optional Kasei activation, no earlier than TsukiV2. Absent means never.
+    #[serde(default, deserialize_with = "deserialize_optional_u64_flexible")]
+    pub kasei_time: Option<u64>,
 }
 
 impl DogeosHardforkInfo {
     /// Converts execution-fork timestamps into an explicit, fail-closed activation schedule.
-    pub const fn activation_schedule(self) -> [(DogeosHardfork, ForkCondition); 5] {
+    pub const fn activation_schedule(self) -> [(DogeosHardfork, ForkCondition); 6] {
         const fn condition(timestamp: Option<u64>) -> ForkCondition {
             match timestamp {
                 Some(timestamp) => ForkCondition::Timestamp(timestamp),
@@ -103,6 +106,7 @@ impl DogeosHardforkInfo {
             (DogeosHardfork::GalileoV2, condition(self.galileo_v2_time)),
             (DogeosHardfork::Tsuki, condition(self.tsuki_time)),
             (DogeosHardfork::TsukiV2, condition(self.tsuki_v2_time)),
+            (DogeosHardfork::Kasei, condition(self.kasei_time)),
         ]
     }
 
@@ -118,8 +122,8 @@ impl DogeosHardforkInfo {
     }
 
     /// Rejects a schedule whose activation times decrease in fork order (Feynman, Galileo,
-    /// GalileoV2, Tsuki, TsukiV2). An absent timestamp means the fork never activates, so no later
-    /// fork may be set after it. Equal timestamps are allowed.
+    /// GalileoV2, Tsuki, TsukiV2, Kasei). An absent timestamp means the fork never activates,
+    /// so no later fork may be set after it. Equal timestamps are allowed.
     fn validate_order(self) -> Result<Self, serde_json::Error> {
         let schedule = [
             ("feynmanTime", self.feynman_time),
@@ -127,6 +131,7 @@ impl DogeosHardforkInfo {
             ("galileoV2Time", self.galileo_v2_time),
             ("tsukiTime", self.tsuki_time),
             ("tsukiV2Time", self.tsuki_v2_time),
+            ("kaseiTime", self.kasei_time),
         ];
         for pair in schedule.windows(2) {
             let [(earlier, earlier_time), (later, later_time)] = pair else {
@@ -244,6 +249,78 @@ mod tests {
     use super::*;
 
     #[test]
+    fn kasei_time_is_optional_and_accepts_flexible_timestamps() {
+        for (value, expected) in [
+            (serde_json::Value::Null, None),
+            (serde_json::json!(100), Some(100)),
+            (serde_json::json!("200"), Some(200)),
+            (serde_json::json!("0xc8"), Some(200)),
+            (serde_json::json!(u64::MAX.to_string()), Some(u64::MAX)),
+        ] {
+            let fields: OtherFields = serde_json::from_value(serde_json::json!({
+                "feynmanTime": 0, "galileoTime": 0, "galileoV2Time": 0,
+                "tsukiTime": 0, "tsukiV2Time": 100, "kaseiTime": value
+            }))
+            .unwrap();
+            let info = DogeosHardforkInfo::try_from(&fields).unwrap();
+            assert_eq!(info.kasei_time, expected);
+            assert_eq!(
+                info.activation_schedule()[5],
+                (
+                    DogeosHardfork::Kasei,
+                    expected
+                        .map(ForkCondition::Timestamp)
+                        .unwrap_or(ForkCondition::Never)
+                )
+            );
+        }
+        let fields = OtherFields::default();
+        assert_eq!(
+            DogeosHardforkInfo::try_from(&fields).unwrap().kasei_time,
+            None
+        );
+    }
+
+    #[test]
+    fn kasei_requires_tsuki_v2_and_cannot_precede_it() {
+        for (tsuki, tsuki_v2, kasei, expected) in [
+            (None, None, 100, "`kaseiTime` requires `tsukiV2Time`"),
+            (
+                Some(0),
+                Some(100),
+                99,
+                "`kaseiTime` must not be earlier than `tsukiV2Time`",
+            ),
+        ] {
+            let fields: OtherFields = serde_json::from_value(serde_json::json!({
+                "feynmanTime": 0, "galileoTime": 0, "galileoV2Time": 0,
+                "tsukiTime": tsuki, "tsukiV2Time": tsuki_v2, "kaseiTime": kasei
+            }))
+            .unwrap();
+            assert_eq!(
+                DogeosHardforkInfo::try_from(&fields)
+                    .unwrap_err()
+                    .to_string(),
+                expected
+            );
+        }
+        for value in [
+            serde_json::json!(-1),
+            serde_json::json!(1.5),
+            serde_json::json!(true),
+            serde_json::json!(""),
+            serde_json::json!("18446744073709551616"),
+        ] {
+            let fields: OtherFields = serde_json::from_value(serde_json::json!({
+                "feynmanTime": 0, "galileoTime": 0, "galileoV2Time": 0,
+                "tsukiTime": 0, "tsukiV2Time": 0, "kaseiTime": value
+            }))
+            .unwrap();
+            assert!(DogeosHardforkInfo::try_from(&fields).is_err());
+        }
+    }
+
+    #[test]
     fn tsuki_v2_time_accepts_flexible_unsigned_timestamps() {
         for (json, expected) in [
             (r#"{"tsukiTime":0,"tsukiV2Time":0}"#, 0),
@@ -353,6 +430,7 @@ mod tests {
                     DogeosHardfork::GalileoV2,
                     DogeosHardfork::Tsuki,
                     DogeosHardfork::TsukiV2,
+                    DogeosHardfork::Kasei,
                 ],
                 "{name}"
             );
@@ -493,6 +571,7 @@ mod tests {
                 (DogeosHardfork::GalileoV2, ForkCondition::Timestamp(30)),
                 (DogeosHardfork::Tsuki, ForkCondition::Never),
                 (DogeosHardfork::TsukiV2, ForkCondition::Never),
+                (DogeosHardfork::Kasei, ForkCondition::Never),
             ]
         );
     }
